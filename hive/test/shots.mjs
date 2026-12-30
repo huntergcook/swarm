@@ -9,8 +9,8 @@ export async function open(state, viewport, fn, { dpr = 1, dark = false, touch =
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: dpr, colorScheme: dark ? 'dark' : 'light', hasTouch: touch }), page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => { if (!errors.includes(e.message)) { errors.push(e.message); console.log('PAGE ERROR', (e.stack || e.message).slice(0, 500)); } });
   page.on('console', m => { if (/warn|error/.test(m.type())) console.log('CONSOLE', m.text().slice(0, 300)); });
-  await page.goto('file://' + path.join(here, '../dist/index.html')); await page.waitForFunction(() => window.app && window.app.figure.size);
-  await page.evaluate(s => { const g = ENGINE.game; for (const k in s.u || {}) g.unit(k)._setCount(s.u[k]); for (const k in s.p || {}) g.upgrade(k)._setCount(s.p[k]); g.cache.onRespec(); app.R.grow(); if (!s.adapt) app.R.st.drafts = 0; g.save(); app.sample(); }, STATES[state]);
+  await page.goto('file://' + path.join(here, '../dist/index.html')); await page.waitForFunction(() => window.app && window.app.field.w);
+  await page.evaluate(s => { const g = ENGINE.game; for (const k in s.u || {}) g.unit(k)._setCount(s.u[k]); for (const k in s.p || {}) g.upgrade(k)._setCount(s.p[k]); g.cache.onRespec(); app.R.grow(); if (!s.adapt) app.R.st.drafts = 0; app.quiet = true; g.save(); app.sample(); app.title.className = 'title'; }, STATES[state]);
   await page.waitForTimeout(1800); await fn(page); await browser.close(); return errors;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) { const [width, height] = (process.argv[3] || '1280x800').split('x').map(Number); for (const s of process.argv[2].split(',')) await open(s, { width, height }, p => p.screenshot({ path: `/tmp/shot-${s}.png` })); }

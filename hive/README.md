@@ -1,19 +1,23 @@
 # Swarm to Scale
 
-A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson: the same engine behind a simpler, faster page, with one graphic that shows the swarm growing.
+A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson. It is the same idle game underneath, but the screen is the swarm.
 
-**The graphic.** Each kind of creature is a ribbon wound around your meat, and every full lap means ten times as many. New kinds wind on outside the old ones, so it starts as one short arc and ends as a dense disc. Tap a ribbon to open that creature.
+Black bugs crawl over one flat colour, forage and hunt by themselves. The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants.
 
-## What changed
+It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it does nothing but make the bugs curious.
+
+## A check-in
 
 | | |
 |---|---|
-| **One list** | One line per creature: how many, what they make, and a button that fills up until you can afford the next one. Creatures more than six steps down fold away. |
-| **1, 25% or Max** | Pick once and every button follows. |
-| **Adaptations** | At a million meat, and every thousandfold after that, choose one of three perks. They last until you leave the world. |
-| **Worlds** | Ascending offers three planets. Harsher ones give more mutagen. |
-| **Automatic** | Creatures you have 100 of can hatch themselves, and upgrades can buy themselves. |
-| **Under the hood** | No page framework, analytics, accounts or network. One self-contained file, plain canvas 2D. |
+| **Coming back** | The time you were away plays as a few seconds of growing. |
+| **Finds** | Scouts bring something back every four hours and hold up to three. Each is worth an hour of what it holds. |
+| **Eggs** | Tap a creature to hatch as many as you can afford. Undo works for 30 seconds. |
+| **Evolve** | Buys every upgrade you can afford. |
+| **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
+| **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
+
+Also new: adaptations (one of three perks at a million meat and every thousandfold after), a choice of three worlds when you ascend, and creatures and upgrades that can buy themselves.
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
 
@@ -32,9 +36,10 @@ npm run build   # dist/index.html, one file
 | File | What it does |
 |---|---|
 | `engine/host.js` | Boots the original engine without its page |
-| `src/rules.js` | Adaptations, worlds and automatic hatching |
-| `src/growth.js` | The graphic |
-| `src/app.js`, `src/style.css` | The page |
+| `src/rules.js` | Finds, adaptations, worlds and automatic hatching |
+| `src/bugs.js` | Every creature, drawn from a few shapes |
+| `src/field.js` | The swarm: how it moves, eats and grows |
+| `src/app.js`, `src/style.css` | The totals, the eggs and the Hive drawer |
 
 ## Licence
 

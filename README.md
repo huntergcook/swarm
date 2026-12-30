@@ -1,4 +1,4 @@
-> **This is a fork.** [Swarm to Scale](hive/README.md) lives in `hive/`: the same engine behind a simpler, faster page, with one graphic that shows the swarm growing. Everything below is the original project's README.
+> **This is a fork.** [Swarm to Scale](hive/README.md) lives in `hive/`: the same idle game, but the screen is the swarm. Everything below is the original project's README.
 
 # [Swarm Simulator](https://www.swarmsim.com)
 

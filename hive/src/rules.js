@@ -54,6 +54,8 @@ const BAD = {
 };
 const CLASH = { rain: 'lean', soil: 'cold', night: 'dim', open: 'walls', thin: 'heavy', warm: 'cold' };
 
+const FIND_EVERY = 4 * 3600e3, FIND_MAX = 3;
+
 class Rules {
   constructor(inj, D) {
     this.g = inj.get('game'); this.s = inj.get('session'); this.root = inj.get('$rootScope');
@@ -66,7 +68,7 @@ class Rules {
   }
 
   get st() {
-    const s = this.s.state, h = s.hive || (s.hive = {}), fresh = { traits: {}, earned: 0, drafts: 0, offer: null, world: null, worlds: null, instinct: {}, auto: false };
+    const s = this.s.state, h = s.hive || (s.hive = {}), fresh = { traits: {}, earned: 0, drafts: 0, offer: null, world: null, worlds: null, instinct: {}, auto: false, finds: 0, scouted: 0 };
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k];
     return h;
   }
@@ -138,6 +140,36 @@ class Rules {
     return w;
   }
 
+  // ---- finds: scouts bring something back every four hours and hold up to three, so a few
+  // visits a day miss nothing. Each is worth an hour of whatever it turns out to be.
+  scout() {
+    const st = this.st, now = this.g.now.getTime(); if (!st.scouted) st.scouted = now - FIND_EVERY + 180e3; // the first comes after three minutes
+    if (st.finds >= FIND_MAX || !this.owned('drone')) { st.scouted = Math.max(st.scouted, now - FIND_EVERY + 180e3); if (st.finds >= FIND_MAX) st.scouted = now; return 0; }
+    const n = Math.min(FIND_MAX - st.finds, Math.floor((now - st.scouted) / FIND_EVERY)); if (n < 1) return 0;
+    st.finds += n; st.scouted = st.finds >= FIND_MAX ? now : st.scouted + n * FIND_EVERY; return n;
+  }
+  openFind() {
+    const st = this.st, g = this.g, D = this.D; if (st.finds < 1) return null;
+    const kinds = ['meat', 'larva']; if (this.owned('swarmling')) kinds.push('territory'); if (this.owned('nexus')) kinds.push('energy');
+    const kind = kinds[Math.floor(this.rand() * kinds.length)], hour = n => g.unit(n).velocity().times(3600); let got;
+    this.change(() => {
+      if (kind === 'meat') { got = D.max(200, hour('meat')); for (const n of CHAIN) if (this.owned(n)) { const v = hour(n); if (v.greaterThan(0)) g.unit(n)._addCount(v); } g.unit('meat')._addCount(got); }
+      else if (kind === 'energy') { const e = g.unit('energy'), room = e.capValue() ? D.max(0, e.capValue().minus(e.count())) : new D(1e9); got = D.min(room, D.max(20, hour('energy'))); e._addCount(got); }
+      else { got = D.max(kind === 'larva' ? 30 : 20, hour(kind)); g.unit(kind)._addCount(got); }
+      st.finds -= 1;
+    });
+    return { kind, got };
+  }
+
+  // Upgrades worth taking without a second thought. Many are paid for in creatures, the same
+  // ones the next egg needs, so this leaves out any that cost over a fifth of a kind you own,
+  // or over half your meat. Those are still in the Hive for anyone who wants them.
+  easyShare(u) {
+    return Math.min(...u.cost.map(c => CHAIN.includes(c.unit.name) || ARMY.includes(c.unit.name) ? 0.2 : c.unit.name === 'meat' ? 0.5 : 1));
+  }
+  easyCount(u) { return u.maxCostMet(this.easyShare(u)).floor(); }
+  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !this.easyCount(u).lessThan(1)); }
+
   // ---- automatic hatching: every 8 seconds, with a fifth of what you can afford
   canInstinct(n) { return !!this.st.instinct[n] || this.g.unit(n).count().greaterThanOrEqualTo(100); }
   setInstinct(n, on) { this.change(() => { if (on) this.st.instinct[n] = true; else delete this.st.instinct[n]; }); }
@@ -148,8 +180,8 @@ class Rules {
       const u = g.unit(n); if (!u || !u.isVisible() || !u.isBuyButtonVisible() || u.maxCostMet(0.2).lessThan(1)) continue;
       const b = u.buyMax(0.2); tell({ name: 'buyMaxUnit', unitname: n, num: b.num, twinnum: b.twinnum, percent: 0.2 }); done.push(n);
     }
-    if (st.auto) for (const u of g.availableAutobuyUpgrades()) {
-      try { const num = u.buyMax(1 / u.watchedDivisor()); tell({ name: 'buyMaxUpgrade', upgradename: u.name, num }); done.push(u.name); } catch (e) { }
+    if (st.auto) for (const u of this.easyUpgrades()) {
+      try { const num = u.buy(this.easyCount(u)); tell({ name: 'buyMaxUpgrade', upgradename: u.name, num }); done.push(u.name); } catch (e) { }
     }
     return done;
   }

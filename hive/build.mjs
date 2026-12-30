@@ -4,7 +4,7 @@ import esbuild from 'esbuild'; const require = createRequire(import.meta.url), C
 const HERE = path.dirname(fileURLToPath(import.meta.url)), UP = path.join(HERE, '../swarmsim-coffee/app'), DIST = path.join(HERE, 'dist'); const rd = (...p) => fs.readFileSync(path.join(...p), 'utf8'), nm = (p) => rd(path.dirname(require.resolve(p.split('/')[0].startsWith('@') ? p : p.split('/')[0] + '/package.json')), p.split('/').slice(1).join('/'));
 const VENDOR = ['angular/angular.js', 'lodash/lodash.js', 'decimal.js/decimal.js', 'moment/moment.js', 'moment-duration-format/lib/moment-duration-format.js', 'lz-string/libs/lz-string.js', 'seedrandom/seedrandom.js', 'swarm-numberformat/dist/swarm-numberformat.js'];
 const ENGINE = ['services/session', 'services/spreadsheet', 'filters/bignum', 'services/spreadsheetutil', 'services/unit', 'services/game', 'services/options', 'services/upgrade', 'services/util', 'services/effect', 'services/command', 'services/statistics', 'services/achievement', 'services/tab', 'services/seedrand', 'services/backfill', 'services/parsenumber', 'filters/moment', 'directives/cost', 'directives/description', 'directives/tutorial', 'directives/crystaltimer'];
-const VIEW = ['rules', 'growth', 'app'];
+const VIEW = ['rules', 'bugs', 'field', 'app'];
 function engine() {
   const data = rd(HERE, '../tables/src/spreadsheet/original-data.json'); const tpl = {}; for (const k of ['unit', 'upgrade']) for (const f of fs.readdirSync(path.join(UP, 'views/desc', k))) tpl[`views/desc/${k}/${f}`] = rd(UP, 'views/desc', k, f);
   return [...VENDOR.map(nm), rd(HERE, 'engine/host.js'), `angular.module('swarmSpreadsheetPreload2',[]).value('spreadsheetPreload-v0.2',${data});`, ...ENGINE.map(f => CS.compile(rd(UP, 'scripts', f + '.coffee'))), `angular.module('swarmApp').run(['$templateCache',(c)=>{const t=${JSON.stringify(tpl)};for(const k in t)c.put(k,t[k])}]);`].map(s => s + '\n;').join('\n');
@@ -13,8 +13,8 @@ const view = () => `(function(){'use strict';\n${VIEW.map(f => rd(HERE, 'src', f
 const css = () => `@font-face{font-family:"Swarm Sans";font-weight:400 800;font-stretch:75% 100%;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(HERE, 'src/fonts/swarm-sans.woff2')).toString('base64')}) format("woff2")}\n${rd(HERE, 'src/style.css')}`;
 const page = (e, v) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Swarm to Scale</title>
-<meta name="claude:search" content="An incremental idle game about growing a swarm of insects from one drone. A clean list of creatures sits beside a single growth graphic: a disc of coloured ribbons where every lap means ten times more. A simpler, faster fork of Swarm Simulator.">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Grow a swarm from one drone. A simple, fast fork of Swarm Simulator.">
+<meta name="claude:search" content="An idle incremental game about a growing swarm of insects, made for quick check-ins. Black bugs crawl over a flat coloured screen, forage and hunt by themselves, and an egg in the middle shows when the next bigger creature will be ready. Tap eggs to hatch and evolve. A fork of Swarm Simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="An idle game about a growing swarm. Check in, hatch, evolve, leave it to grow.">
 <style>${css()}</style></head>
 <body>
 <!-- Swarm to Scale is a fork of Swarm Simulator by Evan Rosson, GPL-3.0. Source: https://github.com/huntergcook/swarm -->
