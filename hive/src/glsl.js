@@ -12,9 +12,11 @@ float ps(float x,float n){return floor(x*n+.5)/n;}
 float ss(float a,float b,float x){return smoothstep(a,b,x);}
 vec3 hue(vec3 c,float a){const vec3 k=vec3(.57735);float s=sin(a),o=cos(a);return c*o+cross(k,c)*s+k*dot(k,c)*(1.-o);}
 `;
-const FS_WORLD = `#version 300 es
+// Each world is its own small program, built the first time the camera gets near it. All of them in one program is
+// what Direct3D compiles worst: it expands every branch, and never came back on a machine that builds each one in 0.1 s.
+const WORLD_SRC = `#version 300 es
 precision highp float; in vec2 vP; out vec4 o;
-uniform vec2 uAsp,uPan; uniform float uT,uB,uHue,uOrg,uOrgV; uniform vec2 uSt;
+uniform vec2 uAsp,uPan; uniform float uT,uF,uHue,uR,uTop,uEdge,uFade; 
 const vec3 INK=vec3(.17,.08,.21);
 ${GL_LIB}
 float ink(float d,float w){float a=fwidth(d);return 1.-ss(w-a,w+a,abs(d));}
@@ -63,18 +65,21 @@ vec3 mandala(vec2 p){float r=length(p),a=atan(p.y,p.x)+.05*uT;float n=12.;float 
 vec3 flesh(vec2 p){vec2 w=p+.35*vec2(fb(p*1.5+uT*.03),fb(p*1.5+3.));float s=ps(fb(w*1.7),7.);vec3 c=mix(vec3(.42,.13,.24),vec3(.80,.42,.40),s);vec4 v=vo(w*2.6);c=mix(c,vec3(.33,.09,.21),1.-ss(.02,.09,v.y-v.x));c=mix(c,vec3(.95,.66,.52),cov(.13+.02*sin(uT*1.3+v.z*3.)-v.x)*.8);return c*(1.1-.25*length(p));}
 vec3 aurora(vec2 p){vec3 c=stars(p,mix(vec3(.05,.08,.20),vec3(.08,.20,.31),ps(.5-p.y*.4,5.)),.35);for(int i=0;i<4;i++){float fi=float(i);float x=p.x*1.2+.5*sin(p.y*1.3+uT*.11+fi*1.9)+.25*fb(vec2(p.x*2.+fi*5.,uT*.05))-1.6+fi*.95;float b=exp(-x*x*9.)*(.55+.45*sin(p.y*3.+uT*.3+fi));b*=.75+.25*sin(x*60.+fb(p*3.)*8.);c=mix(c,i%2==0?vec3(.32,.86,.70):vec3(.45,.62,.95),ps(clamp(b,0.,1.),5.)*.62);}return c;}
 vec3 plasma(vec2 p){vec2 w=p*1.6;vec4 v=vo(w+.2*vec2(sin(uT*.2+p.y*2.),cos(uT*.17+p.x*2.)));float n=ps(fb(p*2.+uT*.03),6.);vec3 c=mix(vec3(.22,.10,.38),vec3(.52,.26,.68),n);c=mix(c,INK,cov(.24-v.x));c=mix(c,mix(vec3(.63,.33,.80),vec3(.93,.58,.80),h1(v.zw)),cov(.215-v.x));c=mix(c,vec3(1.,.9,1.),cov(.035-length(vec2(v.x-.12,0.)))*.0);return c;}
-vec3 layer(int k,vec2 p){
-  if(k<=0)return leafy(p,0.);if(k==1)return lawn(p);if(k==2)return canopy(p);if(k==3)return town(p);if(k==4)return mount(p);if(k==5)return land(p,1.);if(k==6)return planet(p);if(k==7)return solar(p);if(k==8)return nebula(p);if(k==9)return galaxy(p);if(k==10)return cluster(p);if(k==11)return web(p);if(k==12)return bubble(p);if(k==13)return folds(p);if(k==14)return eggs(p);if(k==15)return mandala(p);
-  if(k==16)return hue(leafy(p,3.),2.4);if(k==17)return hue(canopy(p),2.0);if(k==18)return hue(mount(p),-1.9);if(k==19)return hue(planet(p),2.6);if(k==20)return hue(galaxy(p),1.9);return hue(web(p),2.4);}
-vec3 lay(int k,vec2 p){vec3 c=layer(k,p);return uHue!=0.&&k<8?max(hue(c,uHue),0.):c;}
 vec3 creep(vec3 c,vec2 p,float R,bool ball){if(R<.02)return c;float r=length(p);if(ball&&r>.8)return c;float n=fb(p*2.2+3.),e=R*(.62+.75*n)-r+min(R,.6)*.10*sin(atan(p.y,p.x)*9.+n*9.+uT*.25);float over=ss(2.2,4.5,R);if(e<-.05)return c;
   float lum=dot(c,vec3(.35,.5,.15));vec4 v=vo(p*3.6+.12*sin(uT*.6+p.yx*4.));float vein=1.-ss(.04,.14,v.y-v.x);vec3 b=mix(vec3(.27,.09,.35),vec3(.50,.14,.42),ps(vn(p*4.5),4.));b*=.62+.75*lum;b=mix(b,vec3(.90,.36,.52),vein*(.62+.38*sin(uT*1.6+v.z*2.+v.w)));b=mix(b,vec3(1.,.80,.50),cov(.055+.016*sin(uT*2.+v.z)-v.x)*step(.62,h1(v.zw)));
   float k=mix(.93,max(vein*.72,.30),over);c=mix(c,INK,cov(e+.022));return mix(c,b,cov(e)*k+(1.-k)*0.);}
-void main(){vec2 p=vP*uAsp-uPan;vec3 c;
-  if(uOrg>.5){int k=int(uOrg+.5);c=k==1?flesh(p):k==2?aurora(p):plasma(p);}
-  else{float ib=floor(uB),f=uB-ib;int k=int(ib);vec2 a=p*exp2(3.*f),b=p*exp2(3.*(f-1.));float ra=length(a)*(1.+.5*(fb(a*1.2)-.48));float A=f<.001?1.:(1.-ss(2.05,2.5,ra))*(1.-ss(.55,.97,f));vec3 ca=vec3(0),cb=vec3(0);
-    if(A>.002)ca=creep(lay(k,a),a,uSt.x,k==6);if(A<.998)cb=creep(lay(k+1,b),b,uSt.y,k==5);c=mix(cb,ca,A);if(k<12&&A>.02&&A<.98)c=mix(c,INK,.35*(1.-abs(A*2.-1.)));}
-  o=vec4(max(c,0.),1.);}`;
+`;
+const WORLDS = ['leafy(p,0.)', 'lawn(p)', 'canopy(p)', 'town(p)', 'mount(p)', 'land(p,1.)', 'planet(p)', 'solar(p)', 'nebula(p)', 'galaxy(p)', 'cluster(p)', 'web(p)', 'bubble(p)', 'folds(p)', 'eggs(p)', 'mandala(p)', 'leafy(p,3.)'], ORGAN_WORLDS = ['', 'flesh(p)', 'aurora(p)', 'plasma(p)'];
+// the last worlds are earlier ones under a different sun
+const ALIEN = { 16: [16, 2.4], 17: [2, 2.0], 18: [4, -1.9], 19: [6, 2.6], 20: [9, 1.9], 21: [11, 2.4], 22: [11, 2.4] };
+// what fills the screen for the moment before a world is ready
+const BASE = [[0.40, 0.26, 0.17], [0.32, 0.43, 0.23], [0.25, 0.36, 0.22], [0.52, 0.48, 0.28], [0.44, 0.49, 0.41], [0.38, 0.53, 0.50], [0.13, 0.09, 0.24], [0.15, 0.09, 0.25], [0.19, 0.13, 0.30], [0.18, 0.13, 0.32], [0.12, 0.08, 0.22], [0.20, 0.10, 0.29], [0.19, 0.10, 0.29], [0.72, 0.42, 0.50], [0.55, 0.32, 0.22], [0.14, 0.20, 0.27], [0.24, 0.18, 0.30]], ORGAN_BASE = [0, [0.55, 0.25, 0.30], [0.12, 0.24, 0.34], [0.38, 0.18, 0.52]];
+// uTop is 1 for the nearer of the two worlds being crossed between: it is drawn second and dissolves at its edge
+const worldFS = (call, organ) => WORLD_SRC + (organ ? `void main(){vec2 p=vP*uAsp-uPan;vec3 c=${call};o=vec4(max(c,0.),1.)*uFade;}` : `void main(){vec2 q=vP*uAsp-uPan,p=q*exp2(3.*(uF-1.+uTop));float A=1.;
+  if(uF>=.001){vec2 a=q*exp2(3.*uF);float ra=length(a)*(1.+.5*(fb(a*1.2)-.48));A=(1.-ss(2.05,2.5,ra))*(1.-ss(.55,.97,uF));}
+  vec3 c=${call};if(uHue!=0.)c=max(hue(c,uHue),0.);c=max(creep(c,p,uR,${call === 'planet(p)'}),0.);
+  if(uTop<.5){o=vec4(c,1.)*uFade;return;}
+  float e=A>.02&&A<.98?uEdge*.35*(1.-abs(A*2.-1.)):0.;o=vec4(c*A*(1.-e)+INK*e,1.-(1.-A)*(1.-e))*uFade;}`);
 const VS_BUG = `#version 300 es
 precision highp float; in vec2 aQ; out vec2 vU; out float vS; out vec2 vQ;
 uniform vec2 uRes,uCen,uCur,uAt; uniform float uT,uSize,uSpace,uPush,uThin,uSeed,uSpin,uCour,uDir,uSuck,uCurR,uRot,uLife,uCols,uRows,uCell,uMode,uKick,uFrames,uRad; uniform int uSkip;

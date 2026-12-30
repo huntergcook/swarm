@@ -36,7 +36,7 @@ npm run build   # dist/index.html, one file
 | `engine/host.js` | Boots the original engine without its page |
 | `src/rules.js` | Hunts, frenzy, adaptations, worlds, museum, instincts |
 | `src/scale.js` | Weights, and every real-world comparison |
-| `src/glsl.js` | The worlds, the creatures' shader and the screen effects |
+| `src/glsl.js` | The worlds (one small program each, compiled in the background), the creatures' shader and the screen effects |
 | `src/world.js` | Camera, zoom and drawing |
 | `src/art.js`, `src/refs.js` | Creatures and real things, all drawn in code |
 | `src/audio.js` | Sound, all synthesised |
