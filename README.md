@@ -1,3 +1,5 @@
+> **This is a fork.** [Swarm to Scale](hive/README.md) lives in `hive/`: the same engine, rebuilt as one continuous zoom from a leaf to the multiverse, with hunts, adaptations and new worlds. Everything below is the original project's README.
+
 # [Swarm Simulator](https://www.swarmsim.com)
 
 - [production](https://www.swarmsim.com) ([alternate](https://netlify-www.swarmsim.com)): [![Netlify Status](https://api.netlify.com/api/v1/badges/70438cbc-039c-4d05-9f5b-f1a7fc26d0fc/deploy-status)](https://app.netlify.com/sites/swarmsim-www/deploys)

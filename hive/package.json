@@ -1,0 +1,27 @@
+{
+  "name": "swarm-to-scale",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "test": "node build.mjs --engine-only && node --test \"test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@fontsource/asap-condensed": "^5.2.0",
+    "@fontsource/grenze": "^5.2.0",
+    "angular": "1.8.3",
+    "coffee-script": "1.12.7",
+    "decimal.js": "7.1.1",
+    "esbuild": "^0.24.0",
+    "jsdom": "^25.0.0",
+    "lodash": "4.17.21",
+    "lz-string": "1.4.4",
+    "moment": "2.30.1",
+    "moment-duration-format": "1.3.0",
+    "seedrandom": "3.0.5",
+    "swarm-numberformat": "0.4.0"
+  }
+}
