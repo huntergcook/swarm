@@ -21,7 +21,8 @@ window.startEngine = function startEngine() {
   if (saved) { try { game.importSave(saved, true); } catch (e) { out.broken = e; out.backup = saved; game.reset(true); } } else { out.fresh = true; game.reset(true); }
   inj.get('backfill').run(game);
   // what was produced while the page was closed, in the original's own arithmetic
-  try { const secs = session.millisSinceClosed() / 1000; if (!out.fresh && secs > 90) { const at = (session.dateClosed().getTime() - session.state.date.reified.getTime()) / 1000, gains = []; for (const u of game.unitlist()) { if (u.unittype.disabled || !u.isVisible() || u.velocity().isZero()) continue; const d = u.count().minus(u._countInSecsFromReified(new Decimal(Math.max(0, at)))); if (d.greaterThan(0)) gains.push({ n: u.name, d }); } out.away = { secs, gains }; } } catch (e) { console.warn('offline gains', e); }
+  // (dates stamped while loading, such as the daily crystals, say nothing about when the player left)
+  try { const dt = session.state.date, now = Date.now(), from = dt.loaded ? dt.loaded.getTime() : now, hb = Date.parse(window.localStorage.getItem('swarm-to-scale:heartbeat')) || 0, closed = Math.max(hb, ...Object.keys(dt).filter(k => k !== 'loaded' && k !== 'saved' && dt[k].getTime() < from).map(k => dt[k].getTime())), secs = (now - closed) / 1000; if (!out.fresh && secs > 90) { const at = (closed - dt.reified.getTime()) / 1000, gains = []; for (const u of game.unitlist()) { if (u.unittype.disabled || !u.isVisible() || u.velocity().isZero()) continue; const d = u.count().minus(u._countInSecsFromReified(new Decimal(Math.max(0, at)))); if (d.greaterThan(0)) gains.push({ n: u.name, d }); } out.away = { secs, gains }; } } catch (e) { console.warn('offline gains', e); }
   session.onHeartbeat(); setInterval(() => session.onHeartbeat(), 20000); window.addEventListener('pagehide', () => session.onClose());
   return (window.ENGINE = out);
 };
