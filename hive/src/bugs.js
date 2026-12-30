@@ -41,7 +41,18 @@ const BUGS = {
   bat: { body: [[-0.06, 0.2, 0.11], [0.16, 0.1, 0.1]], wings: [[0.06, 0.56, 0.2, 1.85]], horns: [[0.2, 0.07, 0.1]], eyes: [[0.19, 0.045, 0.026]] },
 };
 
+// what the swarm keeps: a cut of meat with a ring of bone, and a curled grub
+const STOCK = {
+  '@meat': (x, walk, ink, pale) => { x.fillStyle = pale; x.beginPath(); x.moveTo(-0.44, 0.02); x.bezierCurveTo(-0.48, -0.36, -0.1, -0.44, 0.14, -0.36); x.bezierCurveTo(0.44, -0.3, 0.52, -0.02, 0.36, 0.18); x.bezierCurveTo(0.24, 0.34, 0.12, 0.26, -0.02, 0.36); x.bezierCurveTo(-0.2, 0.46, -0.42, 0.34, -0.44, 0.02); x.fill(); x.strokeStyle = ink; x.lineWidth = 0.07; x.beginPath(); x.arc(0.1, -0.08, 0.12, 0, Math.PI * 2); x.stroke(); },
+  '@larva': (x, walk, ink, pale) => {
+    const curl = 0.16 * Math.sin(walk), a0 = -2.5 - curl, a1 = 1.35 + curl, r = 0.27; x.lineCap = 'round'; x.strokeStyle = pale; x.lineWidth = 0.34; x.beginPath(); x.arc(0, 0, r, a0, a1); x.stroke();
+    x.strokeStyle = ink; x.lineWidth = 0.035; for (let i = 1; i < 6; i++) { const a = a0 + (a1 - a0) * i / 6; x.beginPath(); x.moveTo(Math.cos(a) * (r + 0.13), Math.sin(a) * (r + 0.13)); x.lineTo(Math.cos(a) * (r + 0.01), Math.sin(a) * (r + 0.01)); x.stroke(); }
+    x.fillStyle = ink; x.beginPath(); x.arc(Math.cos(a1 + 0.35) * r, Math.sin(a1 + 0.35) * r, 0.065, 0, Math.PI * 2); x.fill();
+  },
+};
+
 function drawBug(x, name, walk, ink, pale) {
+  if (STOCK[name]) { STOCK[name](x, walk, ink, pale); return; }
   const b = BUGS[name] || BUGS.drone, TAU = Math.PI * 2, blob = (cx, cy, rx, ry, a = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, a, 0, TAU); x.fill(); };
   const mirror = (f) => { f(1); f(-1); };
   x.lineCap = x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = ink;
@@ -90,10 +101,13 @@ function drawBug(x, name, walk, ink, pale) {
 // Baked frames: name, size in pixels, four steps of a walk
 const Bake = {
   store: new Map(),
-  get(name, px, dpr, ink, pale) {
-    const key = `${name}|${px}|${dpr}|${ink}`; let f = this.store.get(key); if (f) return f;
+  // halo is an outline in the colour of the ground, so a bug stands out from the crowd under it
+  get(name, px, dpr, ink, pale, halo) {
+    const key = `${name}|${px}|${dpr}|${ink}|${halo || ''}`; let f = this.store.get(key); if (f) return f;
     if (this.store.size > 160) this.store.clear();
-    const box = Math.ceil(px * 1.7 * dpr); f = [0, 1, 2, 3].map(i => { const c = document.createElement('canvas'); c.width = c.height = box; const x = c.getContext('2d'); x.translate(box / 2, box / 2); x.scale(px * dpr, px * dpr); drawBug(x, name, i / 4 * Math.PI * 2, ink, pale); return c; });
+    const box = Math.ceil(px * 1.7 * dpr); f = [0, 1, 2, 3].map(i => { const c = document.createElement('canvas'); c.width = c.height = box; const x = c.getContext('2d'); x.translate(box / 2, box / 2); x.scale(px * dpr, px * dpr);
+      if (halo) { const e = Math.min(0.055, 2.2 / px); for (let k = 0; k < 8; k++) { x.save(); x.translate(Math.cos(k * 0.785) * e, Math.sin(k * 0.785) * e); drawBug(x, name, i / 4 * Math.PI * 2, halo, halo); x.restore(); } }
+      drawBug(x, name, i / 4 * Math.PI * 2, ink, pale); return c; });
     f.box = px * 1.7; this.store.set(key, f); return f;
   },
 };

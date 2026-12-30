@@ -3,56 +3,111 @@
 // and nothing that happens here changes a number.
 // The biggest kind you own is drawn largest and every older kind half the size of the next,
 // so each new creature pulls the view back and turns yesterday's giants into ants.
+// Zoom in and it runs the other way: ants become giants, and time slows so you can watch them.
 
-const GROUNDS = ['#f2b632', '#ef8a3e', '#ea6f5c', '#e0769f', '#ab84da', '#7896ec', '#4baada', '#37b5a2', '#72bb58', '#d9a27c'];
+const GROUNDS = ['#f2b632', '#ef8a3e', '#ea6f5c', '#e0769f', '#ab84da', '#7896ec', '#4baada', '#37b5a2', '#72bb58', '#bccd3f'];
+const WILDS = ['#dfa01f', '#dc7528', '#d55946', '#cc608b', '#966cc9', '#6281dc', '#3696c7', '#26a08d', '#5ea644', '#a6b82e']; // the same earth a shade darker: dug out, or past the border
 const INK = '#17131a', PALE = '#fff', STEP = 0.5, TAU = Math.PI * 2;
-const CAPS = { chain: [15, 52, 190, 420, 800], army: [6, 18, 60] }; // most bugs drawn, by age of the kind
+// bugs with a mind of their own, by age of the kind: with the crowd drawn by the graphics card, and without
+const CAPS = { chain: [15, 56, 150], army: [6, 18] }, CAPS_ALONE = { chain: [15, 52, 190, 420, 800], army: [6, 18, 60] };
+// the crowd: how much of the ground each kind may cover, from the third newest on
+const cover = (age, army) => (army ? 0.45 : 1) * (age === 2 ? 0.07 : age === 3 ? 0.1 : age === 4 ? 0.13 : 0.145 * Math.pow(0.87, age - 5));
+const SPECK = 2.9; // the least a bug is drawn, however old its kind
+const inkOf = (size) => size >= 7 ? 0.13 * size * size : Math.max(1.6, 0.27 * size * size);
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b, f) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU; return a + d * f; };
 
 class Field {
-  constructor(canvas) {
-    this.cv = canvas; this.x = canvas.getContext('2d', { alpha: false }); this.t = 0; this.w = this.h = 0;
+  // three layers: the ground and what lies on it, the crowd, and the bugs you can tell apart
+  constructor(canvas, crowd, front) {
+    this.cv = canvas; this.x = this.back = canvas.getContext('2d', { alpha: false }); this.fv = front; this.front = front.getContext('2d'); this.dust = new Dust(crowd); canvas = front;
+    this.colony = new Colony(); this.gather = { x: 0, y: 0, r: 60, k: 0 }; this.lines = new Float32Array(12); this.hunt = { x: 0, y: 0, r: 1, k: 0, p: null }; this.wave = null; this.budget = 90000; this.ceiling = 1e6; this.pace = { ms: [], sum: 0, t: 0, wait: 2 };
+    try { this.budget = clamp(+localStorage.getItem('swarm-to-scale:crowd') || 90000, 15000, 1e6); } catch (e) { } this.t = 0; this.w = this.h = 0;
     this.groups = new Map(); this.bugs = []; this.prey = []; this.bits = []; this.pops = []; this.rings = [];
-    this.ground = 0; this.wipe = null; this.zoom = 0; this.zoomTo = 0; this.creep = 0; this.creepTo = 0; this.egg = { name: null, part: 0, ready: false, beat: 0, show: 0 };
-    this.anchor = { x: 0, y: 0 }; this.raid = null; this.hand = null; this.next = 4; this.load = 1; this.slow = 0; this.calm = false; this.kinds = ['meat'];
+    this.ground = 0; this.wipe = null; this.zoom = 0; this.zoomTo = 0; this.creep = this.creepTo = 0.76; this.egg = { name: null, part: 0, ready: false, beat: 0, show: 0 };
+    this.raid = null; this.hand = null; this.next = 4; this.load = 1; this.slow = 0; this.calm = false; this.kinds = ['meat'];
+    this.stock = { meat: { name: '@meat', from: 0.7, at: Math.PI, n: 0, to: 0, items: [] }, larva: { name: '@larva', from: 0.7, at: 0, n: 0, to: 0, items: [] } }; this.nest = 0; this.landX = this.landY = 0;
     this.marks = Array.from({ length: 80 }, () => ({ a: rnd(TAU), l: rnd(), s: rnd(0.6, 1.4), k: rnd() < 0.5 }));
     this.spots = [0, 1, 2].map(i => ({ a: i * 2.1 + rnd(1), r: rnd(0.8, 1), t: rnd(8, 24) }));
     // touch the ground and the swarm comes to look. It is only for fun.
-    const at = e => { const b = canvas.getBoundingClientRect(); this.hand = { x: e.clientX - b.left, y: e.clientY - b.top, down: true, t: 0 }; }, up = () => { if (this.hand) this.hand.down = false; };
-    canvas.addEventListener('pointerdown', at); canvas.addEventListener('pointermove', e => { if (this.hand && this.hand.down) at(e); }); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', up);
+    this.cam = new Camera(canvas, { hand: p => { this.hand = p && { x: p[0], y: p[1] }; }, release: () => { this.hand = null; } });
   }
 
   resize(w, h, dpr, top, bottom) {
-    const first = !this.w; this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
-    if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } const free = Math.max(150, h - top - bottom); this.hx = w / 2; this.hy = top + free / 2; this.rx = w / 2 - 14; this.ry = free / 2 - 6; this.big = clamp(Math.min(w, free) * 0.17, 40, 104); this.roomy = clamp(w * h / 330000, 0.7, 2.4);
-    if (first) { this.anchor.x = this.hx; this.anchor.y = this.hy; }
+    this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = this.fv.width = W; this.cv.height = this.fv.height = H; }
+    if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } const free = Math.max(150, h - top - bottom); this.hx = w / 2; this.hy = top + free / 2; this.rx = w / 2 - 14; this.ry = free / 2 - 6; this.big = clamp(Math.min(w, free) * 0.155, 38, 100); this.roomy = clamp(w * h / 330000, 0.7, 2.4);
+    this.cam.size(w, h); this.cam.max = this.dust.gl ? clamp(this.dust.max / (1.7 * this.big * 0.25 * dpr), 6, 20) : 14;
   }
 
   // ---- what the game tells the swarm
-  // list: { name, laps (log10 of the count), count, age (0 = newest kind), army }
+  // list: { name, laps (log10 of the count), count, age (0 = newest kind), army, makes, label, sum }
   set(list, territory) {
-    const seen = new Set(), only = list.filter(q => !q.army).length < 2 ? 2.4 : 1;
+    const gpu = this.dust.ready(), table = gpu ? CAPS : CAPS_ALONE, area = this.landX * this.landY * Math.PI || 1, only = list.filter(q => !q.army).length < 2 ? 2.4 : 1, seen = new Set(); let asked = 0;
     for (const q of list) {
-      const caps = CAPS[q.army ? 'army' : 'chain']; if (q.age >= caps.length) continue; seen.add(q.name);
-      let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, n: 0, size: 0, army: q.army, flash: 0 });
-      g.age = q.age; g.want = Math.min(q.count, Math.round(caps[q.age] * (q.age ? 1 : only) * this.roomy * this.load * (0.12 + 0.88 * (1 - Math.exp(-q.laps / 3.2))))); g.sizeTo = this.big * (q.army ? 0.66 : 1) * Math.pow(STEP, q.age); if (!g.size) g.size = g.sizeTo;
+      const cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (!cap && !gpu) continue; seen.add(q.name);
+      let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army });
+      Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, want: Math.min(q.count, Math.round(cap * (q.age ? 1 : only) * this.roomy * this.load * (0.12 + 0.88 * (1 - Math.exp(-q.laps / 3.2))))) });
+      g.sizeTo = this.big * (q.army ? 0.66 : 1) * Math.pow(STEP, q.age); if (!g.size) g.size = g.sizeTo;
+      // more of them with every factor of ten, for as long as the numbers keep going
+      g.ask = gpu && q.age > 1 ? Math.min(Math.max(0, q.count - g.want), cover(q.age, q.army) * area / inkOf(Math.max(SPECK, g.sizeTo)) * (0.06 + 0.94 * (1 - Math.exp(-q.laps / 9)))) : 0; asked += g.ask;
     }
-    for (const g of this.groups.values()) if (!seen.has(g.name)) { g.want = 0; g.sizeTo = this.big * Math.pow(STEP, 6); }
-    this.creepTo = territory > 0 ? 0.3 + 0.055 * territory : 0;
+    const share = Math.min(1, this.budget / Math.max(1, asked)); this.asked = asked; for (const g of this.groups.values()) { if (!seen.has(g.name)) { g.want = 0; g.ask = 0; } 
+      // a chamber holds only so many before it is a solid blot; a bigger one means more of them
+      const c = this.colony.room(g.name); g.dustTo = Math.min((g.ask || 0) * share, c ? 60 + 1.15 * Math.PI * c.to * c.to / (0.6 * inkOf(Math.max(SPECK, g.sizeTo))) : 1e9); }
+    this.creepTo = 0.76 + 0.24 * (1 - Math.exp(-territory / 13));
   }
   setEgg(name, part, ready) { const e = this.egg; if (e.name !== name) { e.name = name; e.show = 0; } e.part = part; e.ready = ready; }
   // a few newborns run out of the egg however big the numbers already are
-  born(name, n) { const g = this.groups.get(name); if (!g) return; g.burst = Math.min(40, (g.burst || 0) + n); this.egg.beat = 1; }
+  born(name, n) { const g = this.groups.get(name); if (!g) return; g.burst = Math.min(40, (g.burst || 0) + n); if (g.dust > 200) g.pour = { at: Math.random(), part: 0.12, k: 0 }; this.egg.beat = 1; }
   evolve(name, stage) { // a bigger creature: new ground, and everything else shrinks a step
     this.wipe = { from: this.ground, t: 0 }; this.ground = stage % GROUNDS.length; this.zoomTo += Math.log(1 / STEP); this.egg.beat = 2; this.egg.show = 0;
-    for (let i = 0; i < 26; i++) this.bit(this.hx, this.hy, rnd(TAU), rnd(120, 420), rnd(3, 9), null);
+    this.wave = { r: 0, w: 70, push: 46, white: 0 }; for (let i = 0; i < 26; i++) this.bit(this.hx, this.hy, rnd(TAU), rnd(120, 420), rnd(3, 9), null);
   }
-  mutate(names) { this.rings.push({ x: this.hx, y: this.hy, r: 0, names }); }
+  mutate(names) { this.rings.push({ x: this.hx, y: this.hy, r: 0, names }); this.wave = { r: 0, w: 46, push: 14, white: 1.3 }; }
   pop(x, y, text) { this.pops.push({ x, y, text, t: 0 }); if (this.pops.length > 8) this.pops.shift(); }
   bit(x, y, a, v, r, home) { if (this.bits.length < 160) this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r, home, t: 0 }); }
+  // how large a kind looks on screen: true to scale, but never too small to notice
+  seen(g) { return Math.max(g.size * this.cam.z, SPECK * Math.pow(this.cam.z, 0.62)); }
   colour() { return GROUNDS[this.ground]; }
+  floor() { return WILDS[this.ground]; }
+  floorRGB() { const c = WILDS[this.wipe && this.wipe.t < 0.4 ? this.wipe.from : this.ground]; return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); }
+
+  // ---- the nest: meat heaped above the egg, larvae curled up below it
+  // One for one while there are few; after that every factor of ten adds a handful.
+  store(name, count, laps) { const s = this.stock[name]; s.to = count < 1 ? 0 : count <= 12 ? Math.floor(count) : 12 + 62 * (1 - Math.exp(-(laps - 1.08) / 14)); }
+  heap(dt) {
+    let reach = 0; for (const s of Object.values(this.stock)) {
+      s.n += (s.to - s.n) * Math.min(1, dt * 3); if (Math.abs(s.to - s.n) < 0.02) s.n = s.to; const n = Math.ceil(s.n - 0.01), size = this.big * clamp(0.32 * Math.pow(Math.max(1, s.n) / 6, -0.27), 0.15, 0.32), from = this.big * s.from;
+      while (s.items.length < n) s.items.push({ x: 0, y: 0, a: rnd(TAU), s: 0, w: rnd(4), jx: rnd(-0.16, 0.16), jy: rnd(-0.16, 0.16), fresh: true });
+      let row = 0, slot = 0, r = from + size * 0.5, slots = Math.max(1, Math.floor(2.1 * r / (size * 0.86)));
+      for (let i = 0; i < s.items.length; i++) {
+        const q = s.items[i]; if (i < n) {
+          if (slot >= slots) { row++; slot = 0; r += size * 0.8; slots = Math.max(1, Math.floor(2.1 * r / (size * 0.86))); }
+          const side = slot % 2 ? -1 : 1, k = Math.ceil(slot / 2) * side + (row % 2 ? 0.5 : 0), a = s.at + k * size * 0.86 / r, tx = Math.cos(a) * r + q.jx * size, ty = Math.sin(a) * r + q.jy * size; slot++;
+          if (q.fresh) { q.fresh = false; q.x = s.name === '@larva' ? 0 : tx * 1.5; q.y = s.name === '@larva' ? 0 : ty * 1.5; } const f = Math.min(1, dt * 6); q.x += (tx - q.x) * f; q.y += (ty - q.y) * f; q.s += (size - q.s) * f; reach = Math.max(reach, r + size * 0.6);
+        } else q.s -= dt * size * 5;
+      }
+      s.items = s.items.filter((q, i) => i < n || q.s > 0.5);
+    }
+    const nest = Math.max(this.big * 0.62, reach + this.big * 0.08); this.nest = this.nest ? this.nest + (nest - this.nest) * Math.min(1, dt * 2) : nest;
+  }
+  drawNest() {
+    const { x, dpr } = this, z = this.cam.z; for (const s of Object.values(this.stock)) for (const q of s.items) {
+      const [sx, sy] = this.cam.see(this.hx + q.x, this.hy + q.y), size = q.s * z; if (sx < -size || sy < -size || sx > this.w + size || sy > this.h + size) continue; const grub = s.name === '@larva', walk = this.t * 2.2 + q.w, c = Math.cos(q.a) * dpr, d = Math.sin(q.a) * dpr;
+      if (size > 64) { x.setTransform(c * size, d * size, -d * size, c * size, sx * dpr, sy * dpr); drawBug(x, s.name, walk * TAU / 4, grub ? INK : this.floor(), PALE); continue; }
+      const px = [12, 24, 48, 64].find(v => v >= size) || 64, f = Bake.get(s.name, px, dpr, grub ? INK : this.floor(), PALE), k = size / px; x.setTransform(c * k, d * k, -d * k, c * k, sx * dpr, sy * dpr); x.drawImage(f[grub ? Math.floor(walk) & 3 : 0], -f.box / 2, -f.box / 2, f.box, f.box);
+    }
+    this.base(x);
+  }
+  // ---- the land you hold, out to a border that soldiers walk
+  edge(a) { return 1 + 0.05 * Math.sin(a * 5 + this.t * 0.2) + 0.03 * Math.sin(a * 9 - this.t * 0.13); }
+  drawLand() {
+    const { x, w, h, hx, hy } = this; if (this.creep < 0.01) return; const path = new Path2D(); for (let i = 0; i <= 240; i++) { const a = i / 240 * TAU, r = this.edge(a); path.lineTo(hx + Math.cos(a) * r * this.landX, hy + Math.sin(a) * r * this.landY); } path.closePath();
+    const wild = new Path2D(path); wild.rect(-9, -9, w + 18, h + 18); if (!this.wipe) { x.fillStyle = WILDS[this.ground]; x.fill(wild, 'evenodd'); }
+    if (!this.wipe) { x.save(); x.translate(hx, hy); this.colony.draw(x, this.floor(), this.spots.map((s, i) => [this.lines[i * 4] - hx, this.lines[i * 4 + 1] - hy, this.lines[i * 4 + 2]]), this.cam.z > 2.5); x.restore(); }
+    const fine = Math.pow(this.cam.z, 0.6); x.strokeStyle = PALE; x.lineWidth = 3.4 / fine; x.setLineDash([0.5, 10 / fine]); x.lineCap = 'round'; x.stroke(path); x.setLineDash([]);
+  }
 
   // ---- white things
   spawn(kind) {
@@ -92,7 +147,9 @@ class Field {
 
   // ---- the bugs
   spawnBug(g) {
-    const a = rnd(TAU); return { g, x: this.hx + Math.cos(a) * 6, y: this.hy + Math.sin(a) * 6, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, a, s: 0, u: g.army ? rnd(0.6, 1) : rnd(), o: rnd(TAU), way: rnd() < 0.86 ? 1 : -1, agile: rnd(1.6, 4.2), walk: rnd(4), wob: rnd(TAU), hunter: rnd() < (g.age > 1 ? 0.36 : 0.17), trail: !g.army && (g.age > 1 || this.groups.size < 3) && rnd() < 0.17 ? Math.floor(rnd(3)) : -1, out: true, full: false, white: 0 };
+    const a = rnd(TAU), job = rnd(), alone = this.groups.size < 3; let role = 'room';
+    if (g.army) role = job < 0.7 ? 'patrol' : 'room'; else if (g.age === 0 && !alone) role = job < 0.6 ? 'roam' : 'room'; else role = job < 0.14 ? 'forage' : job < 0.44 ? 'walk' : job < 0.66 ? 'hunt' : 'room';
+    return { g, role, x: this.hx + Math.cos(a) * 6, y: this.hy + Math.sin(a) * 6, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, a, s: 0, u: rnd(), o: rnd(TAU), way: rnd() < 0.86 ? 1 : -1, agile: rnd(1.6, 4.2), walk: rnd(4), wob: rnd(TAU), line: Math.floor(rnd(3)), f: rnd(), out: rnd() < 0.5, full: false, white: 0, to: null, stay: 0 };
   }
   populate() {
     const have = new Map(); for (const b of this.bugs) if (!b.dying) have.set(b.g, (have.get(b.g) || 0) + 1);
@@ -100,96 +157,143 @@ class Field {
       let n = have.get(g) || 0, add = Math.min(g.want - n, g.burst ? 6 : 10); if (g.burst > 0 && add <= 0) add = Math.min(2, Math.ceil(g.burst / 6)); if (g.burst) g.burst = Math.max(0, g.burst - Math.max(add, 1));
       for (let i = 0; i < add; i++) this.bugs.push(this.spawnBug(g));
       for (let i = 0, over = Math.min(n + Math.max(0, add) - g.want, 6); i < over; i++) { const b = this.bugs.find(q => q.g === g && !q.dying); if (b) b.dying = true; }
-      if (!g.want && !n) this.groups.delete(g.name);
+      if (!g.want && !n && g.dust < 1 && !g.dustTo) this.groups.delete(g.name);
     }
   }
+  // where a bug is heading: x, y, and how fast it may go
+  heading(b, dt) {
+    const g = b.g, size = g.size, { hx, hy, colony } = this, c = colony.room(g.name), top = 60 + 1500 / (size + 9);
+    if (this.hand) { const r = this.gather.r * Math.sqrt(b.u); b.o += b.way * dt * 0.4; return [this.gather.x + Math.cos(b.o) * r, this.gather.y + Math.sin(b.o) * r, top + 170]; }
+    if (b.role === 'patrol') { b.o += b.way * dt * 46 / Math.max(60, this.landX); const e = this.edge(b.o); return [hx + Math.cos(b.o) * e * this.landX, hy + Math.sin(b.o) * e * this.landY, top]; }
+    if (b.role === 'hunt' && this.raid) { const q = this.raid, d = q.r * (0.5 + 0.7 * b.u) + size * 0.5; b.o += b.way * dt * 0.5; return [q.x + Math.cos(b.o) * d, q.y + Math.sin(b.o) * d, top + 60]; }
+    // along a line or a path, keeping to one side, and home again
+    const lane = (at, len) => { b.f += (b.out ? 1 : -1) * dt * Math.min(top * 0.62, 62) / Math.max(30, len); if (b.f > 1) { b.f = 1; b.out = false; } else if (b.f < 0) { b.f = 0; b.out = true; } const p = at(b.f), l = Math.hypot(p.dx, p.dy) || 1, side = (b.out ? 1 : -1) * (2 + size * 0.34) + Math.sin(this.t * 1.7 + b.wob) * 3; return [hx + p.x - p.dy / l * side, hy + p.y + p.dx / l * side, top]; };
+    if (b.role === 'forage') { const i = b.line * 4, ex = this.lines[i] - hx, ey = this.lines[i + 1] - hy; if (this.lines[i + 2] > 0.25) { b.full = !b.out; return lane(f => ({ x: ex * (0.12 + 0.88 * f), y: ey * (0.12 + 0.88 * f), dx: ex, dy: ey }), Math.hypot(ex, ey)); } b.full = false; }
+    if (c && b.role === 'walk') { b.full = g.makes === 'meat' && b.out; return lane(f => colony.along(c, f), c.len); }
+    if (b.role === 'roam') { // the giants go from chamber to chamber
+      b.stay -= dt; if (!b.to || !colony.room(b.to) || b.stay < 0) { const l = [...colony.rooms.values()].filter(q => !q.army); b.to = l.length ? l[Math.floor(rnd(l.length))].name : null; b.stay = rnd(7, 16); }
+      const q = b.to && colony.room(b.to); if (q) { b.o += b.way * dt * 0.35; const r = q.r * 0.8 * Math.sqrt(b.u); return [hx + q.x + Math.cos(b.o) * r, hy + q.y + Math.sin(b.o) * r, top * 0.8]; }
+    }
+    if (!c) return [hx + Math.cos(b.o) * this.nest * 1.3, hy + Math.sin(b.o) * this.nest * 1.3, top];
+    const r = Math.max(4, c.r * Math.sqrt(clamp(b.u + Math.sin(this.t * 0.8 + b.wob) * 0.1, 0, 1)) - size * 0.1); b.o += b.way * dt * (0.12 + 16 / (r + 30)); return [hx + c.x + Math.cos(b.o) * r, hy + c.y + Math.sin(b.o) * r, top];
+  }
   move(dt) {
-    const hx0 = this.hx, hy0 = this.hy; let area = 0; for (const b of this.bugs) { const r = b.g.size * 0.6; area += r * r; }
-    const hole = this.big * 0.62, home = this.hand ? 0 : 1;
-    if (this.hand && !this.hand.down) { this.hand.t += dt; if (this.hand.t > 1.1) this.hand = null; }
-    const goal = this.hand || { x: this.hx, y: this.hy }, f = Math.min(1, dt * (home ? 2.2 : 7)); this.anchor.x += (goal.x - this.anchor.x) * f; this.anchor.y += (goal.y - this.anchor.y) * f;
-    // the swarm fills an ellipse that grows with it, never past the edges of the field
-    const need = Math.sqrt(area * 1.9 / Math.PI) + hole, squeeze = home ? 1 : 0.62, ex = Math.min(this.rx, need) * squeeze, ey = Math.min(this.ry, need * need / Math.min(this.rx, need)) * squeeze; this.spread = Math.max(ex, ey);
-    // a third of them go after whatever wanders in
+    // each kind asks for the ground its crowd needs
+    const crowd = new Map(); for (const b of this.bugs) if (b.role === 'room' || b.role === 'walk' || b.role === 'hunt') crowd.set(b.g, (crowd.get(b.g) || 0) + 1); const wants = [];
+    for (const g of this.groups.values()) if (g.want || g.dustTo > 1) wants.push({ name: g.name, army: g.army, makes: g.makes, area: (crowd.get(g) || 0) * g.size * g.size * 0.5 + (g.ask || 0) * 0.6 * inkOf(Math.max(SPECK, g.size)) / 0.3 + 60 });
+    if (!this.settled && wants.length) { this.settled = true; for (let i = 0; i < 320; i++) this.colony.update(0.05, wants, this.landX, this.landY, this.nest, true); }
+    this.colony.update(dt, wants, this.landX, this.landY, this.nest); this.reach(dt);
     if (this.raid && this.raid.gone) this.raid = null; if (!this.raid) this.raid = this.prey.find(p => p.kind !== 'moth' && p.t > 2 && p.t < p.life) || null;
-    for (const s of this.spots) { s.t -= dt; if (s.t < 0) { s.a = rnd(TAU); s.t = rnd(14, 26); } }
+    const hx0 = this.hx, hy0 = this.hy, hole = this.nest;
     for (const b of this.bugs) {
-      const g = b.g, size = g.size; let tx, ty, top = 60 + 1500 / (size + 9) + (home ? 0 : 150), near = 1;
-      b.o += b.way * dt * (0.16 + 0.12 * (1 - b.u)); const wob = Math.sin(this.t * 0.8 + b.wob) * 0.1, r = Math.sqrt(clamp(b.u + wob, 0, 1));
-      if (b.trail >= 0 && home && !b.dying) { // foragers walk in lines between the egg and a feeding spot, and carry something white back
-        const s = this.spots[b.trail], sx = this.hx + Math.cos(s.a) * (this.w / 2 + 30) * s.r, sy = this.hy + Math.sin(s.a) * (this.ry + 60) * s.r, lane = b.out ? 1 : -1, px = -Math.sin(s.a) * lane * (4 + size * 0.25), py = Math.cos(s.a) * lane * (4 + size * 0.25), zig = Math.sin(this.t * 2 + b.wob) * 5;
-        const fx = b.out ? sx : this.hx + Math.cos(s.a) * hole * 0.7, fy = b.out ? sy : this.hy + Math.sin(s.a) * hole * 0.7, dx = fx - b.x, dy = fy - b.y, d = Math.hypot(dx, dy) || 1; if (d < 22) { b.out = !b.out; b.full = !b.out; }
-        const along = Math.min(d, 60); tx = b.x + dx / d * along; ty = b.y + dy / d * along; const mid = (b.x - this.hx) * -Math.sin(s.a) + (b.y - this.hy) * Math.cos(s.a); tx += -Math.sin(s.a) * (-mid * 0.6) + px + zig * 0.4; ty += Math.cos(s.a) * (-mid * 0.6) + py + zig * 0.4;
-      } else if (b.hunter && this.raid && home) { const q = this.raid, a = b.o * 1.7, d = q.r * (0.5 + 0.7 * b.u) + size * 0.55; tx = q.x + Math.cos(a) * d; ty = q.y + Math.sin(a) * d; top += 60; }
-      else { const c = Math.cos(b.o), s = Math.sin(b.o), hr = home ? hole + size * 0.25 : 0; tx = this.anchor.x + c * (hr + Math.max(0, ex - hr) * r); ty = this.anchor.y + s * (hr + Math.max(0, ey - hr) * r); }
-      const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy) || 1, v = Math.min(top, d * 2.6 * near), k = Math.min(1, dt * b.agile * (home ? 1 : 1.7)); b.vx += (dx / d * v - b.vx) * k; b.vy += (dy / d * v - b.vy) * k; b.x += b.vx * dt; b.y += b.vy * dt;
-      const sp = Math.hypot(b.vx, b.vy); if (sp > 3) b.a = turnTo(b.a, Math.atan2(b.vy, b.vx), Math.min(1, dt * 7)); b.walk += sp * dt / (size * 0.13 + 1.2);
+      const g = b.g, [tx, ty, top] = this.heading(b, dt), dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy) || 1, v = Math.min(top, d * 2.6), k = Math.min(1, dt * b.agile * (this.hand ? 1.7 : 1)); b.vx += (dx / d * v - b.vx) * k; b.vy += (dy / d * v - b.vy) * k; b.x += b.vx * dt; b.y += b.vy * dt;
+      const sp = Math.hypot(b.vx, b.vy); if (sp > 3) b.a = turnTo(b.a, Math.atan2(b.vy, b.vx), Math.min(1, dt * 7)); b.walk += sp * dt / (g.size * 0.13 + 1.2);
       b.s = b.dying ? b.s - dt * 3 : Math.min(1, b.s + dt * 3.4); if (b.white > 0) b.white -= dt;
     }
     // the big ones give each other room, and nobody sits on the egg
-    const large = this.bugs.filter(b => b.g.size > 24 && b.trail < 0), keep = hole * 1.12;
+    const large = this.bugs.filter(b => b.g.size > 22 && b.role !== 'forage'), keep = hole * 1.02;
     for (let i = 0; i < large.length; i++) {
-      const a = large[i]; for (let j = i + 1; j < large.length; j++) { const b = large[j], dx = b.x - a.x, dy = b.y - a.y, room = (a.g.size + b.g.size) * 0.5, d2 = dx * dx + dy * dy; if (d2 < room * room && d2 > 0.01) { const d = Math.sqrt(d2), push = (room - d) * Math.min(1, dt * 9), ra = b.g.size / (a.g.size + b.g.size); a.x -= dx / d * push * ra; a.y -= dy / d * push * ra; b.x += dx / d * push * (1 - ra); b.y += dy / d * push * (1 - ra); } }
+      const a = large[i]; for (let j = i + 1; j < large.length; j++) { const b = large[j], dx = b.x - a.x, dy = b.y - a.y, room = (a.g.size + b.g.size) * 0.46, d2 = dx * dx + dy * dy; if (d2 < room * room && d2 > 0.01) { const d = Math.sqrt(d2), push = (room - d) * Math.min(1, dt * 9), ra = b.g.size / (a.g.size + b.g.size); a.x -= dx / d * push * ra; a.y -= dy / d * push * ra; b.x += dx / d * push * (1 - ra); b.y += dy / d * push * (1 - ra); } }
       const ex2 = a.x - hx0, ey2 = a.y - hy0, d = Math.hypot(ex2, ey2) || 1, far = keep + a.g.size * 0.34; if (d < far && a.s >= 1) { const push = (far - d) * Math.min(1, dt * 6); a.x += ex2 / d * push; a.y += ey2 / d * push; }
     }
     if (this.bugs.some(b => b.dying && b.s <= 0)) this.bugs = this.bugs.filter(b => !b.dying || b.s > 0);
   }
 
+  // the finger, the hunt, and the lines out to where the food is
+  reach(dt) {
+    const q = this.gather, area = this.bugs.reduce((a, b) => a + b.g.size * b.g.size * 0.36, 0) + [...this.groups.values()].reduce((a, g) => a + g.dust * inkOf(Math.max(SPECK, g.size)) / 0.4, 0); if (this.hand) { const f = q.k < 0.05 ? 1 : Math.min(1, dt * 8); q.x += (this.hand.x - q.x) * f; q.y += (this.hand.y - q.y) * f; } q.r = Math.min(Math.min(this.w, this.h) * 0.36, Math.sqrt(area * 1.7 / Math.PI) + 20); q.k = clamp(q.k + (this.hand ? dt * 0.9 : -dt * 0.8), 0, 1);
+    const h = this.hunt; if (h.p && h.p.gone) h.p = null; if (!h.p && h.k < 0.02 && this.raid) h.p = this.raid; if (h.p) { h.x = h.p.x; h.y = h.p.y; h.r = h.p.r; } h.k = clamp(h.k + (h.p ? dt * 0.5 : -dt * 0.65), 0, 1);
+    this.spots.forEach((s, i) => { const l = this.lines; s.t -= dt; if (s.t < 0) { s.a = rnd(TAU); s.t = rnd(16, 30); } l[i * 4 + 2] = clamp(l[i * 4 + 2] + (s.t < 3 ? -dt * 0.42 : dt * 0.3), 0, 1); if (l[i * 4 + 2] < 0.02 || s.shown === s.a) { s.shown = s.a; l[i * 4] = this.hx + Math.cos(s.a) * (this.w / 2 + 40) * s.r; l[i * 4 + 1] = this.hy + Math.sin(s.a) * (this.ry + 70) * s.r; } });
+  }
+  // as many as this device keeps up with: grow while every frame is on time, back off when they are not
+  keepUp(real) {
+    const p = this.pace; if (!this.dust.ok || real > 0.25 || document.hidden) { p.ms.length = 0; p.sum = 0; return; } p.ms.push(real * 1000); p.wait -= real; p.sum += real; if (p.sum < 1.2 || p.ms.length < 12) return; p.sum = 0;
+    const sorted = p.ms.slice().sort((a, b) => a - b), beat = clamp(sorted[Math.floor(sorted.length / 5)], 4, 17.5), late = sorted.filter(m => m > Math.max(20, beat * 1.5)).length / sorted.length, mean = sorted.reduce((a, m) => a + m, 0) / sorted.length; p.ms.length = 0; this.fps = 1000 / mean; if (p.wait > 0) return;
+    if (late > 0.12 || mean > 20) { this.ceiling = this.budget = Math.max(15000, Math.min(this.budget, this.dust.drawn * 1.1) * clamp(15 / mean, 0.3, 0.72)); p.wait = 2.5; p.t = this.t; } else if (late < 0.05 && this.asked > this.budget && (this.budget * 1.3 < this.ceiling || this.t - p.t > 300)) { this.budget = Math.min(1e6, this.budget * 1.3); if (this.t - p.t > 300) this.ceiling = 1e6; p.wait = 0.5; } else return;
+    try { localStorage.setItem('swarm-to-scale:crowd', String(Math.round(this.budget))); } catch (e) { }
+  }
+
   step(dt) {
-    if (!this.w) return; dt = Math.min(dt, 0.05) * (this.calm ? 0.45 : 1); this.t += dt; const start = performance.now();
-    this.populate(); const e = Math.min(1, dt * 2.6); for (const g of this.groups.values()) g.size += (g.sizeTo - g.size) * e;
+    if (!this.w) return; this.keepUp(dt); const real = Math.min(dt, 0.05); this.cam.step(real); dt = real * (this.calm ? 0.45 : 1) * Math.pow(this.cam.z, -0.72); this.t += dt; const start = performance.now();
+    this.populate(); const e = Math.min(1, dt * 2.6); for (const g of this.groups.values()) {
+      g.size += (g.sizeTo - g.size) * e; g.dust = g.dustTo > g.dust ? Math.min(g.dustTo, g.dust + Math.max(20, (g.dustTo - g.dust) * 1.7, g.dustTo * 0.08) * dt) : g.dust + (g.dustTo - g.dust) * Math.min(1, dt * 2);
+      const full = g.dust * 1.15 + 40; g.front = Math.min(full, Math.max(g.front, g.dust * 0.8) + (full * 0.5 + 30) * dt); if (g.pour && (g.pour.k += dt * 0.55) >= 1) g.pour = null;
+    }
+    if (this.wave) { this.wave.r += dt * 620; if (this.wave.r > Math.hypot(this.w, this.h) * 0.75) this.wave = null; }
     this.zoom += (this.zoomTo - this.zoom) * e; this.zoomTo += dt * 0.012; this.creep += (this.creepTo - this.creep) * Math.min(1, dt); if (this.wipe && (this.wipe.t += dt / 0.9) >= 1) this.wipe = null;
     const g = this.egg; g.beat = Math.max(0, g.beat - dt * 2.4); g.show = Math.min(1, g.show + dt * 1.6);
-    this.move(dt); this.chew(dt);
+    this.landX = this.creep * this.w * 0.5; this.landY = this.creep * (this.ry + 6); this.heap(dt); this.move(dt); this.chew(dt);
     for (const b of this.bits) { b.t += dt; const pull = b.home ? clamp((b.t - 0.25) * 5, 0, 14) : 0; if (pull) { b.vx += ((this.hx - b.x) * 5 - b.vx) * Math.min(1, dt * pull); b.vy += ((this.hy - b.y) * 5 - b.vy) * Math.min(1, dt * pull); } else { b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; if (b.home && Math.hypot(b.x - this.hx, b.y - this.hy) < 18) { b.t = 9; g.beat = Math.max(g.beat, 0.45); } }
-    this.bits = this.bits.filter(b => b.t < (b.home ? 1.6 : 0.8)); for (const p of this.pops) p.t += dt; this.pops = this.pops.filter(p => p.t < 2.2);
+    this.bits = this.bits.filter(b => b.t < (b.home ? 1.6 : 0.8)); for (const p of this.pops) p.t += real; this.pops = this.pops.filter(p => p.t < 2.2);
     for (const r of this.rings) { const was = r.r; r.r += dt * 620; for (const b of this.bugs) if (r.names.includes(b.g.name)) { const d = Math.hypot(b.x - r.x, b.y - r.y); if (d >= was && d < r.r) b.white = 0.28; } } this.rings = this.rings.filter(r => r.r < Math.max(this.w, this.h));
     this.draw();
     // if this machine is slow, draw fewer bugs
     const ms = performance.now() - start; this.ms = (this.ms || ms) * 0.95 + ms * 0.05; if (this.ms > 11 && this.load > 0.35 && this.t - this.slow > 2) { this.load *= 0.8; this.slow = this.t; }
   }
 
+  // everything on the ground is drawn in its own coordinates, through the camera
+  base(x) { const { dpr, w, h, cam } = this, k = dpr * cam.z; x.setTransform(k, 0, 0, k, (w / 2 - cam.x * cam.z) * dpr, (h / 2 - cam.y * cam.z) * dpr); }
   draw() {
-    const { x, w, h, dpr, hx, hy } = this; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1;
-    x.fillStyle = GROUNDS[this.wipe ? this.wipe.from : this.ground]; x.fillRect(0, 0, w, h);
+    const { w, h, dpr, hx, hy } = this, z = this.cam.z; let x = this.x = this.back; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = 1;
+    x.fillStyle = GROUNDS[this.wipe ? this.wipe.from : this.ground]; x.fillRect(0, 0, w, h); this.base(x);
     if (this.wipe) { const k = this.wipe.t; x.fillStyle = this.colour(); x.beginPath(); x.arc(hx, hy, k * k * (3 - 2 * k) * Math.hypot(w, h) * 0.75, 0, TAU); x.fill(); }
-    if (this.creep > 0.01) { x.fillStyle = 'rgba(0,0,0,.075)'; x.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * TAU, r = this.creep * (1 + 0.05 * Math.sin(a * 5 + this.t * 0.2) + 0.03 * Math.sin(a * 9 - this.t * 0.13)); x.lineTo(hx + Math.cos(a) * r * w * 0.62, hy + Math.sin(a) * r * this.ry * 1.25); } x.fill(); }
+    this.drawLand();
     // specks on the ground slide towards the middle as the swarm outgrows the place
-    x.fillStyle = 'rgba(0,0,0,.11)'; const far = Math.hypot(w, h) * 0.6; for (const m of this.marks) { const l = ((m.l * 3.2 - this.zoom) % 3.2 + 3.2) % 3.2, r = far * Math.exp(l - 3.2), s = m.s * (1 + r * 0.011); const px = hx + Math.cos(m.a) * r, py = hy + Math.sin(m.a) * r; if (px < -9 || py < -9 || px > w + 9 || py > h + 9) continue; x.beginPath(); m.k ? x.arc(px, py, s, 0, TAU) : x.ellipse(px, py, s * 2.1, s * 0.75, m.a * 7, 0, TAU); x.fill(); }
+    x.fillStyle = 'rgba(0,0,0,.1)'; const far = Math.hypot(w, h) * 0.6; for (const m of this.marks) { const l = ((m.l * 3.2 - this.zoom) % 3.2 + 3.2) % 3.2, r = far * Math.exp(l - 3.2), s = m.s * (1 + r * 0.011) / Math.sqrt(z); const px = hx + Math.cos(m.a) * r, py = hy + Math.sin(m.a) * r; x.beginPath(); m.k ? x.arc(px, py, s, 0, TAU) : x.ellipse(px, py, s * 2.1, s * 0.75, m.a * 7, 0, TAU); x.fill(); }
 
     for (const p of this.prey) this.drawPrey(p);
-    const groups = [...this.groups.values()].sort((a, b) => a.size - b.size), by = new Map(groups.map(g => [g, []])); for (const b of this.bugs) { const l = by.get(b.g); if (l) l.push(b); }
+    const groups = [...this.groups.values()].sort((a, b) => a.size - b.size); if (this.dust.ok) this.dust.draw(this, groups);
+    x = this.x = this.front; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+    const by = new Map(groups.map(g => [g, []])); for (const b of this.bugs) { const l = by.get(b.g); if (l) l.push(b); }
+    this.drawNest();
     let egged = false; for (const g of groups) { if (!egged && g.size > this.big * 0.2) { this.drawEgg(); egged = true; } this.drawGroup(g, by.get(g)); } if (!egged) this.drawEgg();
 
-    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = PALE; for (const b of this.bits) { x.beginPath(); x.arc(b.x, b.y, b.r * (b.home ? 1 : 1 - b.t / 0.8), 0, TAU); x.fill(); }
-    x.strokeStyle = PALE; for (const r of this.rings) { x.globalAlpha = clamp(1 - r.r / Math.max(w, h), 0, 1); x.lineWidth = 5; x.beginPath(); x.arc(r.x, r.y, r.r, 0, TAU); x.stroke(); } x.globalAlpha = 1;
-    x.textAlign = 'center'; x.lineJoin = 'round'; for (const p of this.pops) { const k = p.t / 2.2, y = clamp(p.y, 130, h - 170) - 46 * (1 - Math.pow(1 - k, 3)), px = clamp(p.x, 84, w - 84); x.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; x.font = '750 21px "Swarm Sans", sans-serif'; x.lineWidth = 6; x.strokeStyle = PALE; x.fillStyle = INK; x.strokeText(p.text, px, y); x.fillText(p.text, px, y); } x.globalAlpha = 1;
+    this.base(x); x.fillStyle = PALE; for (const b of this.bits) { x.beginPath(); x.arc(b.x, b.y, b.r * (b.home ? 1 : 1 - b.t / 0.8), 0, TAU); x.fill(); }
+    x.strokeStyle = PALE; for (const r of this.rings) { x.globalAlpha = clamp(1 - r.r / Math.max(w, h), 0, 1); x.lineWidth = 5 / z; x.beginPath(); x.arc(r.x, r.y, r.r, 0, TAU); x.stroke(); } x.globalAlpha = 1;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.textAlign = 'center'; x.lineJoin = 'round'; x.strokeStyle = PALE; x.fillStyle = INK; this.drawNames();
+    for (const p of this.pops) { const k = p.t / 2.2, y = clamp(p.y, 130, h - 170) - 46 * (1 - Math.pow(1 - k, 3)), px = clamp(p.x, 84, w - 84); x.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; x.font = '750 21px "Swarm Sans", sans-serif'; x.lineWidth = 6; x.strokeText(p.text, px, y); x.fillText(p.text, px, y); } x.globalAlpha = 1;
   }
+  // a little closer in, chambers and stores say what they are
+  drawNames() {
+    const { x, cam } = this, on = clamp((cam.z - 1.25) * 3, 0, 1); if (!on) return; x.globalAlpha = on;
+    const put = (wx, wy, r, name, sum) => { const [sx, sy] = cam.see(wx, wy), R = r * cam.z; if (R < 30 || R > this.w * 1.1 || sx < -60 || sy < -20 || sx > this.w + 60 || sy > this.h + 20) return; const size = clamp(R * 0.3, 14, 24); x.lineWidth = size * 0.34; x.font = `800 ${size}px "Swarm Sans", sans-serif`; x.strokeText(name, sx, sy); x.fillText(name, sx, sy); x.font = `650 ${size * 0.8}px "Swarm Sans", sans-serif`; x.strokeText(sum, sx, sy + size * 1.02); x.fillText(sum, sx, sy + size * 1.02); };
+    for (const g of this.groups.values()) { const c = this.colony.room(g.name); if (c && g.label) put(this.hx + c.x, this.hy + c.y, c.r, g.label, g.sum); }
+    for (const s of Object.values(this.stock)) if (s.items.length > 3 && s.sum) put(this.hx + Math.cos(s.at) * this.nest * 0.85, this.hy, this.nest * 0.45, s.label, s.sum); x.globalAlpha = 1;
+  }
+  // the chamber in the middle of the view
+  lookingAt() { let best = null, near = Infinity; for (const c of this.colony.rooms.values()) { const d = Math.hypot(this.hx + c.x - this.cam.x, this.hy + c.y - this.cam.y) - c.r; if (d < near) { near = d; best = c.name; } } const nest = Math.hypot(this.hx - this.cam.x, this.hy - this.cam.y) - this.nest; return nest < near ? 'nest' : best; }
 
   drawGroup(g, list) {
-    if (!list || !list.length) return; const { x, dpr } = this, size = g.size;
+    if (!list || !list.length) return; const { x, dpr, cam, w, h } = this, z = cam.z, size = g.size * z, hal = this.floor(), near = z > 1.05 ? 1 - clamp((size - 230) / 200, 0, 1) : 1; if (near <= 0) return; x.globalAlpha = near; // look past the giants to see the small
     if (size < 10.5) { // too small for legs: every one is a short stroke, all drawn at once
-      x.setTransform(dpr, 0, 0, dpr, 0, 0); x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = Math.max(1.3, size * 0.3); x.beginPath(); for (const b of list) { const l = size * 0.42 * b.s, c = Math.cos(b.a) * l, s = Math.sin(b.a) * l; x.moveTo(b.x - c, b.y - s); x.lineTo(b.x + c, b.y + s); } x.stroke();
-      if (size > 6) { x.lineWidth = 0.7; x.beginPath(); for (const b of list) { const c = Math.cos(b.a), s = Math.sin(b.a), l = size * 0.4, k = Math.sin(b.walk * 2) * 0.25 * size; x.moveTo(b.x - s * l + c * k, b.y + c * l + s * k); x.lineTo(b.x + s * l - c * k, b.y - c * l - s * k); } x.stroke(); }
+      this.base(x); const s0 = g.size; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = Math.max(1.3 / z, s0 * 0.3); x.beginPath(); for (const b of list) { const l = s0 * 0.42 * b.s, c = Math.cos(b.a) * l, s = Math.sin(b.a) * l; x.moveTo(b.x - c, b.y - s); x.lineTo(b.x + c, b.y + s); } x.stroke();
+      if (size > 6) { x.lineWidth = 0.7 / z; x.beginPath(); for (const b of list) { const c = Math.cos(b.a), s = Math.sin(b.a), l = s0 * 0.4, k = Math.sin(b.walk * 2) * 0.25 * s0; x.moveTo(b.x - s * l + c * k, b.y + c * l + s * k); x.lineTo(b.x + s * l - c * k, b.y - c * l - s * k); } x.stroke(); }
     } else {
-      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95) || 128, ink = Bake.get(g.name, px, dpr, INK, PALE); let pale = null;
-      for (const b of list) { const f = (b.white > 0 ? pale || (pale = Bake.get(g.name, px, dpr, PALE, INK)) : ink), s = size / px * (b.s < 1 && !b.dying ? b.s * (1.9 - 0.9 * b.s) : Math.max(0.01, b.s)) * dpr, c = Math.cos(b.a) * s, q = Math.sin(b.a) * s, half = f.box / 2; x.setTransform(c, q, -q, c, b.x * dpr, b.y * dpr); x.drawImage(f[Math.floor(b.walk) & 3], -half, -half, f.box, f.box); }
-      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95), ink = px && Bake.get(g.name, px, dpr, INK, PALE, hal); let pale = null;
+      for (const b of list) {
+        const sx = (b.x - cam.x) * z + w / 2, sy = (b.y - cam.y) * z + h / 2; if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue; const s = (b.s < 1 && !b.dying ? b.s * (1.9 - 0.9 * b.s) : Math.max(0.01, b.s)) * dpr * (px ? size / px : size), c = Math.cos(b.a) * s, q = Math.sin(b.a) * s;
+        if (!px) { x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); drawBug(x, g.name, b.walk * TAU / 4, b.white > 0 ? PALE : INK, b.white > 0 ? INK : PALE); continue; } // close enough to draw properly
+        const f = b.white > 0 ? pale || (pale = Bake.get(g.name, px, dpr, PALE, INK, hal)) : ink, half = f.box / 2; x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); x.drawImage(f[Math.floor(b.walk) & 3], -half, -half, f.box, f.box);
+      }
+      this.base(x);
     }
-    x.fillStyle = PALE; x.beginPath(); for (const b of list) if (b.full) { const d = size * 0.5 + 1, r = Math.max(1.7, size * 0.13), cx = b.x + Math.cos(b.a) * d, cy = b.y + Math.sin(b.a) * d; x.moveTo(cx + r, cy); x.arc(cx, cy, r, 0, TAU); } x.fill();
+    x.fillStyle = PALE; x.beginPath(); for (const b of list) if (b.full) { const d = g.size * 0.5 + 1 / z, r = Math.max(1.7 / z, g.size * 0.13), cx = b.x + Math.cos(b.a) * d, cy = b.y + Math.sin(b.a) * d; x.moveTo(cx + r, cy); x.arc(cx, cy, r, 0, TAU); } x.fill(); x.globalAlpha = 1;
   }
 
   drawPrey(p) {
-    const { x, dpr } = this; x.save(); x.translate(p.x, p.y); x.fillStyle = PALE;
+    const { x, dpr } = this, z = this.cam.z; x.save(); x.translate(p.x, p.y); x.fillStyle = PALE;
     if (p.kind === 'meat') {
-      x.rotate(p.a); const n = p.v.length, at = i => { const r = p.v[(i + n) % n], a = (i + 0.5) / n * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; }; x.beginPath(); for (let i = 0; i <= n; i++) { const [ax, ay] = at(i), [bx, by] = at(i + 1); i ? x.quadraticCurveTo(ax, ay, (ax + bx) / 2, (ay + by) / 2) : x.moveTo((ax + bx) / 2, (ay + by) / 2); } x.fill();
+      x.rotate(p.a); const n = p.v.length, at = i => { const r = p.v[(i + n) % n], a = (i + 0.5) / n * TAU; return [Math.cos(a) * r, Math.sin(a) * r]; }; x.beginPath(); for (let i = 0; i <= n; i++) { const [ax, ay] = at(i), [bx, by] = at(i + 1); i ? x.quadraticCurveTo(ax, ay, (ax + bx) / 2, (ay + by) / 2) : x.moveTo((ax + bx) / 2, (ay + by) / 2); } x.fill(); if (p.hp > 0.6) { x.strokeStyle = this.colour(); x.lineWidth = p.r * 0.13; x.beginPath(); x.arc(p.r * 0.2, -p.r * 0.12, p.r * 0.23, 0, TAU); x.stroke(); }
     } else if (p.kind === 'eggs') { for (const q of p.parts) if (q.hp > 0) { x.beginPath(); x.ellipse(q.x * 1.25, q.y * 1.25, this.big * 0.125, this.big * 0.095, q.a, 0, TAU); x.fill(); x.fillStyle = INK; x.beginPath(); x.arc(q.x * 1.25, q.y * 1.25, this.big * 0.022, 0, TAU); x.fill(); x.fillStyle = PALE; } }
-    else { const px = p.kind === 'moth' ? 64 : 48, f = Bake.get(p.kind === 'moth' ? 'moth' : p.name, px, dpr, PALE, INK), size = p.kind === 'moth' ? this.big * 0.62 : this.big * 0.46; const one = (qx, qy, a, i) => { x.save(); x.translate(qx, qy); x.rotate(a); x.scale(size / px, size / px); x.drawImage(f[i & 3], -f.box / 2, -f.box / 2, f.box, f.box); x.restore(); }; if (p.kind === 'moth') one(0, 0, p.a, Math.floor(p.t * 16)); else for (const q of p.parts) if (q.hp > 0) one(q.x, q.y, q.a, Math.floor(q.w)); }
+    else {
+      const moth = p.kind === 'moth', name = moth ? 'moth' : p.name, size = this.big * (moth ? 0.62 : 0.46), big = size * z > 100, px = moth ? 96 : 64, f = big ? null : Bake.get(name, px, dpr, PALE, INK);
+      const one = (qx, qy, a, walk) => { x.save(); x.translate(qx, qy); x.rotate(a); if (big) { x.scale(size, size); drawBug(x, name, walk * TAU / 4, PALE, INK); } else { x.scale(size / px, size / px); x.drawImage(f[Math.floor(walk) & 3], -f.box / 2, -f.box / 2, f.box, f.box); } x.restore(); }; if (moth) one(0, 0, p.a, p.t * 16); else for (const q of p.parts) if (q.hp > 0) one(q.x, q.y, q.a, q.w);
+    }
     x.restore();
   }
 
   drawEgg() {
-    const e = this.egg, { x, dpr } = this; if (!e.name) return; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const e = this.egg, { x } = this; if (!e.name) return; this.base(x);
     const grow = 0.62 + 0.38 * e.part, R = this.big * 0.5 * grow * (e.show * (1.7 - 0.7 * e.show)) * (1 + 0.1 * e.beat), shake = e.ready ? Math.sin(this.t * 26) * 0.1 * Math.max(0, Math.sin(this.t * 3.1)) : Math.sin(this.t * 1.3) * 0.025;
     x.save(); x.translate(this.hx, this.hy); x.rotate(shake); x.fillStyle = PALE; x.beginPath(); x.moveTo(0, -R * 1.22); x.bezierCurveTo(R * 0.72, -R * 1.22, R * 0.95, -R * 0.1, R * 0.95, R * 0.25); x.bezierCurveTo(R * 0.95, R * 0.78, R * 0.52, R, 0, R); x.bezierCurveTo(-R * 0.52, R, -R * 0.95, R * 0.78, -R * 0.95, R * 0.25); x.bezierCurveTo(-R * 0.95, -R * 0.1, -R * 0.72, -R * 1.22, 0, -R * 1.22); x.fill();
     const s = R * (0.45 + 0.85 * e.part); x.rotate(-Math.PI / 2 + Math.sin(this.t * 0.9) * 0.12); x.scale(s, s); x.globalAlpha = 0.25 + 0.75 * e.part; if (s > 1) drawBug(x, e.name, this.t * (e.ready ? 9 : 2), INK, PALE); x.restore(); x.globalAlpha = 1;

@@ -2,7 +2,9 @@
 
 A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson. It is the same idle game underneath, but the screen is the swarm.
 
-Black bugs crawl over one flat colour, forage and hunt by themselves. The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants.
+Black bugs crawl over one flat colour, forage and hunt by themselves. Each kind digs its own chamber, as big as its crowd needs, and treads a path to whatever it makes: queens to the drones, drones to the meat, soldiers to the border. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
+
+The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants. Pinch or scroll to go the other way: specks become bugs, time slows down, and chambers say who lives in them.
 
 It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it does nothing but make the bugs curious.
 
@@ -18,6 +20,8 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 | **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
 
 Also new: adaptations (one of three perks at a million meat and every thousandfold after), a choice of three worlds when you ascend, and creatures and upgrades that can buy themselves.
+
+The crowd grows for as long as every frame arrives on time and thins out when they do not, so a fast machine shows more bugs than a slow one. Without WebGL 2 a smaller crowd is drawn on a plain canvas. The number on screen is in the menu.
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
 
@@ -38,7 +42,10 @@ npm run build   # dist/index.html, one file
 | `engine/host.js` | Boots the original engine without its page |
 | `src/rules.js` | Finds, adaptations, worlds and automatic hatching |
 | `src/bugs.js` | Every creature, drawn from a few shapes |
+| `src/colony.js` | The nest: chambers and paths that make room for each other |
+| `src/dust.js` | The crowd: up to a million bugs, drawn and moved entirely on the graphics card |
 | `src/field.js` | The swarm: how it moves, eats and grows |
+| `src/camera.js` | Zooming and looking around |
 | `src/app.js`, `src/style.css` | The totals, the eggs and the Hive drawer |
 
 ## Licence
