@@ -1,21 +1,19 @@
 # Swarm to Scale
 
-A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson, rebuilt around one idea: **1 meat is 1 gram.**
+A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson: the same engine behind a simpler, faster page, with one graphic that shows the swarm growing.
 
-Every creature costs creatures from the tier below, so each one has a weight hidden in the original cost table. A greater queen comes to about two Eiffel Towers. A hive empress comes to about three Earths. A hive neuron comes to about one Milky Way. The game is now a single continuous zoom from a leaf to the multiverse, and every creature sits at the scale it really weighs.
+**The graphic.** Each kind of creature is a ribbon wound around your meat, and every full lap means ten times as many. New kinds wind on outside the old ones, so it starts as one short arc and ends as a dense disc. Tap a ribbon to open that creature.
 
 ## What changed
 
 | | |
 |---|---|
-| **View** | WebGL 2. Procedural worlds for 22 scales, thousands of creatures, and territory that visibly eats the ground at the scale it covers. |
-| **Hatching** | Press and hold a creature. The longer you hold, the more of what you can afford goes in. |
-| **Hunts** | Real things drift past, sized to your swarm. Eating one pays its actual weight and starts a frenzy. |
-| **Museum** | The first of each thing you eat is kept forever and strengthens every later run. |
-| **Adaptations** | Outgrow something famous and choose one of three. They last until you leave the world. |
-| **Worlds** | Ascending offers three planets. Harsher ones wake more mutagen. |
-| **Instincts** | Creatures and upgrades that look after themselves. |
-| **Under the hood** | No page framework, no 60-times-a-second digest, no analytics, no accounts, no network. One self-contained file. |
+| **One list** | One line per creature: how many, what they make, and a button that fills up until you can afford the next one. Creatures more than six steps down fold away. |
+| **1, 25% or Max** | Pick once and every button follows. |
+| **Adaptations** | At a million meat, and every thousandfold after that, choose one of three perks. They last until you leave the world. |
+| **Worlds** | Ascending offers three planets. Harsher ones give more mutagen. |
+| **Automatic** | Creatures you have 100 of can hatch themselves, and upgrades can buy themselves. |
+| **Under the hood** | No page framework, analytics, accounts or network. One self-contained file, plain canvas 2D. |
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
 
@@ -34,14 +32,10 @@ npm run build   # dist/index.html, one file
 | File | What it does |
 |---|---|
 | `engine/host.js` | Boots the original engine without its page |
-| `src/rules.js` | Hunts, frenzy, adaptations, worlds, museum, instincts |
-| `src/scale.js` | Weights, and every real-world comparison |
-| `src/glsl.js` | The worlds (one small program each, compiled in the background), the creatures' shader and the screen effects |
-| `src/world.js` | Camera, zoom and drawing |
-| `src/art.js`, `src/refs.js` | Creatures and real things, all drawn in code |
-| `src/audio.js` | Sound, all synthesised |
-| `src/ui.js`, `src/main.js`, `src/play.js` | Controls, and the bridge to the engine |
+| `src/rules.js` | Adaptations, worlds and automatic hatching |
+| `src/growth.js` | The graphic |
+| `src/app.js`, `src/style.css` | The page |
 
 ## Licence
 
-GPL-3.0, like the original. Changed from the original in December 2026. The embedded fonts, Grenze and Asap Condensed, are under the SIL Open Font License.
+GPL-3.0, like the original. Changed from the original in December 2026. The embedded font is a subset of Mona Sans, renamed as its licence asks: see `src/fonts/LICENSE.txt`.

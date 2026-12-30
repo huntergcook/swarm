@@ -10,8 +10,6 @@
     "test": "node build.mjs --engine-only && node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@fontsource/asap-condensed": "^5.2.0",
-    "@fontsource/grenze": "^5.2.0",
     "angular": "1.8.3",
     "coffee-script": "1.12.7",
     "decimal.js": "7.1.1",

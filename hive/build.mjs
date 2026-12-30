@@ -4,18 +4,19 @@ import esbuild from 'esbuild'; const require = createRequire(import.meta.url), C
 const HERE = path.dirname(fileURLToPath(import.meta.url)), UP = path.join(HERE, '../swarmsim-coffee/app'), DIST = path.join(HERE, 'dist'); const rd = (...p) => fs.readFileSync(path.join(...p), 'utf8'), nm = (p) => rd(path.dirname(require.resolve(p.split('/')[0].startsWith('@') ? p : p.split('/')[0] + '/package.json')), p.split('/').slice(1).join('/'));
 const VENDOR = ['angular/angular.js', 'lodash/lodash.js', 'decimal.js/decimal.js', 'moment/moment.js', 'moment-duration-format/lib/moment-duration-format.js', 'lz-string/libs/lz-string.js', 'seedrandom/seedrandom.js', 'swarm-numberformat/dist/swarm-numberformat.js'];
 const ENGINE = ['services/session', 'services/spreadsheet', 'filters/bignum', 'services/spreadsheetutil', 'services/unit', 'services/game', 'services/options', 'services/upgrade', 'services/util', 'services/effect', 'services/command', 'services/statistics', 'services/achievement', 'services/tab', 'services/seedrand', 'services/backfill', 'services/parsenumber', 'filters/moment', 'directives/cost', 'directives/description', 'directives/tutorial', 'directives/crystaltimer'];
-const VIEW = ['art', 'refs', 'scale', 'glsl', 'world', 'audio', 'rules', 'ui', 'main', 'play'];
+const VIEW = ['rules', 'growth', 'app'];
 function engine() {
   const data = rd(HERE, '../tables/src/spreadsheet/original-data.json'); const tpl = {}; for (const k of ['unit', 'upgrade']) for (const f of fs.readdirSync(path.join(UP, 'views/desc', k))) tpl[`views/desc/${k}/${f}`] = rd(UP, 'views/desc', k, f);
   return [...VENDOR.map(nm), rd(HERE, 'engine/host.js'), `angular.module('swarmSpreadsheetPreload2',[]).value('spreadsheetPreload-v0.2',${data});`, ...ENGINE.map(f => CS.compile(rd(UP, 'scripts', f + '.coffee'))), `angular.module('swarmApp').run(['$templateCache',(c)=>{const t=${JSON.stringify(tpl)};for(const k in t)c.put(k,t[k])}]);`].map(s => s + '\n;').join('\n');
 }
-function view() { const b = f => 'data:font/woff2;base64,' + fs.readFileSync(path.join(HERE, 'node_modules/@fontsource', f)).toString('base64'); const F = { 'HV Grenze|600': b('grenze/files/grenze-latin-600-normal.woff2'), 'HV Asap|500': b('asap-condensed/files/asap-condensed-latin-500-normal.woff2'), 'HV Asap|700': b('asap-condensed/files/asap-condensed-latin-700-normal.woff2') }; const src = VIEW.map(f => rd(HERE, 'src', f + '.js')).join('\n'); return `(function(){'use strict';\nconst FONTS=${JSON.stringify(F)};\n${src}\n})();`; }
+const view = () => `(function(){'use strict';\n${VIEW.map(f => rd(HERE, 'src', f + '.js')).join('\n')}\n})();`;
+const css = () => `@font-face{font-family:"Swarm Sans";font-weight:400 800;font-stretch:75% 100%;src:url(data:font/woff2;base64,${fs.readFileSync(path.join(HERE, 'src/fonts/swarm-sans.woff2')).toString('base64')}) format("woff2")}\n${rd(HERE, 'src/style.css')}`;
 const page = (e, v) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Swarm to Scale</title>
-<meta name="claude:search" content="An incremental game about a swarm of insects that grows from one drone on a leaf until it outweighs galaxies. Hold to hatch, hunt real objects for their real weight, and zoom continuously from leaf litter to the multiverse. A fork of the idle game Swarm Simulator.">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Grow a swarm from one drone on a leaf until it outweighs the galaxy. A fork of Swarm Simulator.">
-<style>html,body{margin:0;height:100%;background:#2b1435;color:#fff4da;font:18px/1.5 "Trebuchet MS",sans-serif}#wait{position:fixed;inset:0;display:grid;place-items:center}</style></head>
-<body><div id="wait">Waking the swarm…</div>
+<meta name="claude:search" content="An incremental idle game about growing a swarm of insects from one drone. A clean list of creatures sits beside a single growth graphic: a disc of coloured ribbons where every lap means ten times more. A simpler, faster fork of Swarm Simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Grow a swarm from one drone. A simple, fast fork of Swarm Simulator.">
+<style>${css()}</style></head>
+<body>
 <!-- Swarm to Scale is a fork of Swarm Simulator by Evan Rosson, GPL-3.0. Source: https://github.com/huntergcook/swarm -->
 <script>${e.replace(/<\/script/gi, '<\\/script')}</script>
 <script>${v.replace(/<\/script/gi, '<\\/script')}</script>
