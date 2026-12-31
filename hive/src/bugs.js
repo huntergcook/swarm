@@ -249,6 +249,7 @@ function drawBug(x, name, walk, ink, pale, px = 99) {
 // Baked frames: name, size in pixels, eight steps of a walk
 const Bake = {
   store: new Map(), held: 0,
+  forget() { this.store.clear(); this.held = 0; },
   // halo is an outline in the colour of the ground, so a bug stands out from the crowd under it
   get(name, px, dpr, ink, pale, halo) {
     const key = `${name}|${px}|${dpr}|${ink}|${halo || ''}`; let f = this.store.get(key); if (f) return f; if (this.held > 1.8e7) { this.store.clear(); this.held = 0; }

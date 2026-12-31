@@ -26,20 +26,21 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
 // one thought each
 const CROWD_FS = DUST_COMMON + `
 uniform sampler2D uMums;      // where the mothers are that you can tell apart
-uniform int uCount, uLive, uKeep, uM, uSides, uRow, uRaidRoom, uBirth;
-uniform float uDt, uT, uSize, uPack, uN, uNest, uOut, uCarry, uQuick, uJit, uWide;
-uniform vec2 uHome, uRing, uShift, uRaidQ; // the egg, which part of a pit this kind keeps to, and how far the whole picture has slid
-uniform vec4 uRoom[10];       // its chambers: centre, radius, and the shape of the wall
-uniform vec4 uWay[10];        // the tunnel from each to the mother's chamber: the bend, and the far end
-uniform vec4 uWayK[10];       // radius at the far end, how much has been dug, length, width
-uniform vec2 uMum[10];        // first mother in the list, and how many
-uniform vec4 uSide[8], uSideK[8]; // side galleries: end and bend; which chamber, how much is dug, size of the pocket
-uniform vec4 uTrail[3], uTrailK[3]; // ways out to where the food is: from, to; how much is there, which chamber's it is, and the bend
+uniform int uCount, uLive, uKeep, uSides, uRow, uHunts, uBirth;
+uniform float uDt, uT, uSize, uPack, uN, uCarry, uQuick, uJit, uWide;
+uniform vec2 uHome, uShift, uRaidQ; // the egg, and how far the whole picture has slid
+uniform vec4 uRoom;           // where it lives: centre, radius, and the shape of the wall
+uniform vec4 uWay;            // the tunnel that room was dug from: the bend, and the far end
+uniform vec4 uWayK;           // radius at the far end, how much has been dug, length, width
+uniform vec2 uMum;            // first mother in the list, and how many
+uniform vec4 uUp, uUpWay;     // the mother's room, and the tunnel from it to this one: the bend, its width
+uniform vec4 uSide[8], uSideK[8]; // side pockets: end and bend; how much is dug, size
+uniform vec4 uTrail, uTrailK; // a way out to where the food is: from, to; how much is there, and the bend
 uniform vec4 uRaid, uForm, uLand, uRim[24]; // the border, in ninety-six directions
 layout(location=0) out uvec4 o;
 
 float rim(float a) { float t = fract(a / TAU) * 96.; int i = int(t) % 96, j = (i + 1) % 96; return mix(uRim[i >> 2][i & 3], uRim[j >> 2][j & 3], fract(t)); }
-float wall(float a, float seed) { return 1. + .07 * sin(3. * a + seed) + .05 * sin(5. * a - seed * 2.); }
+float wall(float a, float seed) { return 1. + .07 * sin(3. * a + seed) + .05 * sin(5. * a - seed * 2.) + .05 * sin(2. * a + seed * 1.7); }
 // along a tunnel and back, keeping to one side of it; f runs 0 to 1 out and 1 to 2 home
 vec2 on(vec2 A, vec2 Q, vec2 B, float ra, float rb, float len, float wide, vec4 s, float f) {
   float q = f < 1. ? f : 2. - f, g = 1. - q; vec2 d = 2. * g * (Q - A) + 2. * q * (B - Q); d = vec2(-d.y, d.x) / max(length(d), 1e-3);
@@ -48,8 +49,8 @@ vec2 on(vec2 A, vec2 Q, vec2 B, float ra, float rb, float len, float wide, vec4 
 }
 void main() {
   int id = int(gl_FragCoord.y) * ${CROWD_W} + int(gl_FragCoord.x); if (id >= uCount) { o = uvec4(0u); return; }
-  vec4 s = dice(id, 1u), z = fract(s.yzwx * vec4(17.13, 29.71, 41.93, 53.37) + s.wxyz * 7.); int L = 1; for (int i = 0; i < 3; i++) if (L * 2 <= uM) L *= 2; int M = uM < 2 ? 1 : 2 * L, h = id % M; if (h >= uM) { h -= L; M = L; } else if (uM > 1 && h >= uM - L && h < L) M = L;
-  vec4 room = uRoom[h], way = uWay[h], wk = uWayK[h]; bool army = uLand.z > 0., fresh = id >= uLive; Bug b = Bug(vec2(0.), 0., 0., z.x * 2., z.y * 4., 0., 0u, 0u);
+  vec4 s = dice(id, 1u), z = fract(s.yzwx * vec4(17.13, 29.71, 41.93, 53.37) + s.wxyz * 7.);
+  vec4 room = uRoom, way = uWay, wk = uWayK; bool army = uLand.z > 0., fresh = id >= uLive; Bug b = Bug(vec2(0.), 0., 0., z.x * 2., z.y * 4., 0., 0u, 0u);
   if (!fresh) { b = unpack(texelFetch(uS, ivec2(gl_FragCoord.xy), 0)); b.p += uShift + dir(b.ang) * b.v * uDt; b.walk += b.v * uDt / (uSize * .13 + .35); } // where it has walked to since
   vec2 p = b.p; uint mode = b.mode; float f = b.f, grow = b.grow, load = 0.; // mode: 0 at home, 1 newly hatched and on the way there, 2 hunting
   float quick = .65 + .7 * fract(s.z * 3.7), pace = (13. + uSize * 1.3) * quick * uQuick, hurry = 1.;
@@ -57,22 +58,24 @@ void main() {
   // at home: a spot of its own, and little walks round it with a rest after each
   float R = room.z, tau = 2.5 + 6. * z.y, epoch = floor(uT / tau + z.z * 7.); vec4 w = dice(id, uint(epoch) * 2u + 11u); vec2 T, face = vec2(0.), A = room.xy, Q = way.xy, B = way.zw; float ra = R, rb = wk.x, len = wk.z, wide = wk.w; bool walks = false;
 
-  if (fresh && uBirth > 0) { mode = army ? 0u : 1u; f = 1.; p = army || uBirth > 1 ? uHome + dir(z.x * TAU) * uNest * .3 : on(A, Q, B, ra, rb, len, wide, s, 1.); b.ang = z.y * TAU; }
+  if (fresh && uBirth > 0) { mode = army ? 0u : 1u; f = 1.; p = army ? A + dir(z.x * TAU) * R * .6 * sqrt(z.y) : on(A, Q, B, ra, rb, len, wide, s, 1.); b.ang = z.y * TAU; }
   if (mode == 1u) { walks = wk.y > .3; if (!walks || f >= 1.97 || f < .9) { mode = 0u; walks = false; f = 0.; } }
   bool home = !walks, patrol = false;
   if (home && army && s.w >= .14 && s.w < .66) { // soldiers walk the border
     patrol = true;
-    float g = f * 3.14159265, E = rim(g); T = uLand.z > 1.5 ? uHome + vec2(cos(g) * uLand.x * 1.12, uLand.w - z.x * (uWide + uSize * 1.4)) : uHome + dir(g) * uLand.xy * E + (z.xw - .5) * (uWide + uSize * 1.5); if (distance(p, T) < 9. + uSize * 1.2 + pace * uDt) f = mod(f + (s.z < .84 ? 1. : -1.) * pace * 1.05 * uDt / max(uLand.x, 20.) / 3.14159265, 2.); hurry = 1.25; home = false;
+    float g = f * 3.14159265, E = rim(g); T = uLand.z > 1.5 ? uHome + vec2(cos(g) * uLand.x * 1.1, uLand.w - z.x * (uWide + uSize * 1.4)) : uHome + dir(g) * uLand.xy * E + (z.xw - .5) * (uWide + uSize * 1.5); if (distance(p, T) < 9. + uSize * 1.2 + pace * uDt) f = mod(f + (s.z < .84 ? 1. : -1.) * pace * 1.05 * uDt / (uLand.x * (uLand.z > 1.5 ? 1. : E)) / 3.14159265, 2.); hurry = 1.25; home = false;
   } else if (home && s.w < .07) { // hunters, if the prey is nearest their chamber
-    if (uRaidRoom == h && uRaid.w > .12) { if (mode != 2u) { mode = 2u; f = 0.; } B = uRaid.xy; Q = uRaidQ; rb = uRaid.z; len = distance(A, Q) + distance(Q, B); wide = 7.; walks = f < .97; hurry = 1.5; home = false; if (!walks) { T = uRaid.xy + uRaid.z * (.45 + .75 * sqrt(s.x)) * dir(s.y * TAU + (w.x - .5) * 1.6); face = uRaid.xy;} } else mode = 0u;
-  } else if (home && !army && s.w < .14) { for (int j = 0; j < 3; j++) if (int(uTrailK[j].y) == h && uTrailK[j].x > .45) { A = uTrail[j].xy; B = uTrail[j].zw; Q = uTrailK[j].zw; rb = 12.; len = distance(A, Q) + distance(Q, B); wide = 9.; walks = true; home = false; load = f >= 1. ? 1. : 0.; hurry = 1.4; break; } }
-  else if (home && !army && s.w < .35) { walks = wk.y > .4; home = !walks; load = walks && uCarry > .5 && f < 1. && z.w < .6 ? 1. : 0.; hurry = 1.3; } // up and down the tunnel to the mother
-  else if (home && !army && s.w < .5 && uMum[h].y > 0.) { // in attendance: a ring round her, wherever she is
-    vec4 mum = texelFetch(uMums, ivec2(int(uMum[h].x + min(floor(z.x * uMum[h].y), uMum[h].y - 1.)), uRow), 0); T = mum.xy + dir(s.y * TAU + (w.x - .5) * 1.1) * (mum.z * .5 + uSize * (.55 + 1.1 * s.x) + 1.5); face = mum.xy; hurry = 1.6; home = false;
-  } else if (home && !army && s.w < .58 && uSides > 0) for (int i = 0; i < 8; i++) { if (i >= uSides) break; int j = (int(z.x * float(uSides)) + i) % uSides; if (int(uSideK[j].x) == h && uSideK[j].y > .95) { B = uSide[j].xy; Q = uSide[j].zw; rb = uSideK[j].z; len = distance(A, Q) + distance(Q, B); wide = 5.; walks = true; home = false; break; } }
+    if (uHunts > 0 && uRaid.w > .12) { if (mode != 2u) { mode = 2u; f = 0.; } B = uRaid.xy; Q = uRaidQ; rb = uRaid.z; len = distance(A, Q) + distance(Q, B); wide = 7.; walks = f < .97; hurry = 1.5; home = false; if (!walks) { T = uRaid.xy + uRaid.z * (.45 + .75 * sqrt(s.x)) * dir(s.y * TAU + (w.x - .5) * 1.6); face = uRaid.xy;} } else mode = 0u;
+  } else if (home && !army && s.w < .14) { if (uTrailK.x > .45) { A = uTrail.xy; B = uTrail.zw; Q = uTrailK.zw; rb = 12.; len = distance(A, Q) + distance(Q, B); wide = 9.; walks = true; home = false; load = f >= 1. ? 1. : 0.; hurry = 1.4; } }
+  else if (home && !army && s.w < .35) { walks = wk.y > .4; home = !walks; load = walks && uCarry > .5 && f < 1. && z.w < .6 ? 1. : 0.; hurry = 1.3; } // up and down the tunnel, and what they carry goes to whoever is at the other end
+  else if (home && !army && s.w < .5 && uMum.y > 0. && !(fresh && uBirth == 0) && distance(p, uUp.xy) > uUp.z * 1.18 + 6.) { // on the way to attend her, by the tunnel
+    if (mode != 3u) { mode = 3u; f = 1.; } A = uUp.xy; B = room.xy; Q = uUpWay.xy; ra = uUp.z; rb = R; len = distance(A, Q) + distance(Q, B); wide = uUpWay.z; walks = true; home = false; hurry = 1.5;
+  } else if (home && !army && s.w < .5 && uMum.y > 0.) { // in attendance: a ring round her, wherever she is
+    mode = 0u; vec4 mum = texelFetch(uMums, ivec2(int(uMum.x + min(floor(z.x * uMum.y), uMum.y - 1.)), uRow), 0); T = mum.xy + dir(s.y * TAU + (w.x - .5) * 1.1) * (mum.z * .5 + uSize * (.55 + 1.1 * s.x) + 1.5); vec2 q = T - uUp.xy; T = uUp.xy + q * min(1., uUp.z * .98 / max(length(q), 1e-3)); face = mum.xy; hurry = 1.6; home = false;
+  } else if (home && !army && s.w < .58 && uSides > 0) for (int i = 0; i < 8; i++) { if (i >= uSides) break; int j = (int(z.x * float(uSides)) + i) % uSides; if (uSideK[j].y > .95) { B = uSide[j].xy; Q = uSide[j].zw; rb = uSideK[j].z; len = distance(A, Q) + distance(Q, B); wide = 5.; walks = true; home = false; break; } }
   if (home) {
-    if (uPack > .5) { float n = max(1., uN / float(M)), k = float(id / M), e = min(1., sqrt((k + .5) / n)), g = k * 2.399963 + room.w; T = dir(g) * R * .97 * e * wall(g, room.w) + dir(w.y * TAU) * sqrt(w.x) * min(R * .8 / sqrt(n), uSize * 1.2); }
-    else { float r = R * sqrt(mix(uRing.x * uRing.x, uRing.y * uRing.y, s.x)), g = s.y * TAU; T = dir(g) * r + dir(w.y * TAU) * sqrt(w.x) * min(R * .34, 9. + uSize * 2.2); float l = length(T), g2 = atan(T.y, T.x); T *= clamp(l, R * uRing.x, R * uRing.y * .97) / max(l, 1e-3) * wall(g2, room.w); }
+    if (uPack > .5) { float n = max(1., uN), k = float(id), e = min(1., sqrt((k + .5) / n)), g = k * 2.399963 + room.w; T = dir(g) * R * .97 * e * wall(g, room.w) + dir(w.y * TAU) * sqrt(w.x) * min(R * .8 / sqrt(n), uSize * 1.2); }
+    else { float r = R * sqrt(s.x), g = s.y * TAU; T = dir(g) * r + dir(w.y * TAU) * sqrt(w.x) * min(R * .34, 9. + uSize * 2.2); float l = length(T), g2 = atan(T.y, T.x); T *= min(l, R * .97) / max(l, 1e-3) * wall(g2, room.w); }
     T += room.xy;
   }
   if (uForm.y > 0. && uForm.y * 1.9 - s.w * .9 > .5) { // now and then everyone joins in
@@ -80,10 +83,10 @@ void main() {
     if (uForm.x < .5) q = dir(g) * r * (.86 + .14 * k); else if (uForm.x < 1.5) { float e = u * 15.7; q = dir(e + uT * .12) * r * (.12 + .88 * u) + (k - .5) * r * .1; } else if (uForm.x < 2.5) q = k < .45 ? vec2(cos(g), sin(g) * .5) * r * (.94 + .06 * s.w) : dir(g) * r * .3 * sqrt(s.w); else if (uForm.x < 3.5) q = vec2((u * 2. - 1.) * r * 1.1, sin(u * 12.6 + uT * .3) * r * .28 + (floor(k * 3.) - 1.) * r * .42); else q = dir(g) * r * (1. - .5 * abs(cos(g * 2.5))) * (.8 + .2 * k);
     T = uHome + q; walks = false; load = 0.; hurry = 2.6; face = vec2(0.);
   }
-  bool leaving = id >= uKeep; if (leaving && uOut > 8.) grow -= uDt * 1.7; else if (leaving) { T = uHome + dir(s.y * TAU) * uNest * .3; walks = false; load = 0.; hurry = 2.4; face = vec2(0.); if (distance(p, uHome) < uNest * .75 || uOut > 6.) grow -= uDt * 1.6; }
-  if (walks) { len = max(len, 8.); T = on(A, Q, B, ra, rb, len, wide, s, f); if (distance(p, T) < 7. + uSize * 1.1 + pace * hurry * uDt) { f += pace * hurry * 1.1 * uDt / len; if (mode == 2u) f = min(f, 1.); else if (f >= 2.) f = mode == 1u ? 1.9999 : f - 2.; T = on(A, Q, B, ra, rb, len, wide, s, f); } }
+  bool leaving = id >= uKeep; if (leaving) grow -= uDt * 1.7;
+  if (walks) { len = max(len, 8.); T = on(A, Q, B, ra, rb, len, wide, s, f); if (distance(p, T) < 7. + uSize * 1.1 + pace * hurry * uDt) { f += pace * hurry * 1.1 * uDt / len; if (mode == 2u) f = min(f, 1.); else if (f >= 2.) f = (mode & 1u) == 1u ? 1.9999 : f - 2.; T = on(A, Q, B, ra, rb, len, wide, s, f); } }
 
-  if (!patrol) { vec2 q = (T - uHome) / uLand.xy; float l = length(q); if (l > .75 && uLand.z < 1.5) T = uHome + (T - uHome) * min(1., .965 * rim(atan(q.y, q.x)) / l); } // nobody who is not a soldier crosses the border
+  if (!patrol) { vec2 q = (T - uHome) / uLand.xy; float l = length(q); if (l > .4 && uLand.z < 1.5) T = uHome + (T - uHome) * min(1., .965 * rim(atan(q.y, q.x)) / l); } // nobody who is not a soldier crosses the border
   if (fresh && uBirth == 0) { p = T; b.ang = z.y * TAU; grow = 1.; } if (!leaving) grow = min(1., grow + uDt * 1.7);
   vec2 d = T - p; float far = length(d), rest = .8 + uSize * .12, top = min(pace * hurry * (1. + clamp((far - 30.) / 70., 0., 1.2)), (62. + uSize * 1.5) * (.8 + .4 * s.x) * (uQuick > 1.71 ? 1.7 : 1.)), go = far < rest ? 0. : top * min(1., far / (5. + uSize * .5 + top * uDt)), to = atan(d.y, d.x), still = 0.;
   if (far < rest && face != vec2(0.)) { vec2 q = face - p; to = atan(q.y, q.x); still = 1.; }
@@ -183,19 +186,19 @@ class Dust {
     // what everyone has to know, set out once and only if somebody asks
     const begin = () => {
       ready = true; gl.disable(gl.BLEND); gl.useProgram(p.P); const hunt = f.hunt; this.rows = f.mothers(this.mumList); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.mums); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MUMS, 4, gl.RGBA, gl.FLOAT, this.mumList); this.jit = (this.jit + 0.754877666) % 1;
-      gl.uniform1f(u.uJit, this.jit); gl.uniform1f(u.uT, f.t % 40000); gl.uniform1f(u.uNest, f.nest); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform4f(u.uRaid, hunt.x, hunt.y, hunt.r, hunt.k); gl.uniform2f(u.uRaidQ, hunt.qx || hunt.x, hunt.qy || hunt.y); gl.uniform4fv(u.uRim, f.rim); gl.uniform4f(u.uForm, f.form ? f.form.shape : 0, f.form ? f.form.k : 0, Math.min(f.landX, f.landY) * 0.82, 0);
+      gl.uniform1f(u.uJit, this.jit); gl.uniform1f(u.uT, f.t % 40000); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform4f(u.uRaid, hunt.x, hunt.y, hunt.r, hunt.k); gl.uniform2f(u.uRaidQ, hunt.qx || hunt.x, hunt.qy || hunt.y); gl.uniform4fv(u.uRim, f.rim); gl.uniform4f(u.uForm, f.form ? f.form.shape : 0, f.form ? f.form.k : 0, Math.min(f.span * 0.8, 240), 0);
     };
     for (const g of groups) {
-      if (g.odd) continue; const n = Math.min(Math.floor(g.dust), this.most); let h = this.herds.get(g.name); if (n < 1 && !h) continue; const found = !h; if (found) { if (!f.colony.lives(g.name)) continue; h = this.herd(g.name, n); } seen.add(g.name); h.owed += dt; h.due -= real;
+      if (g.odd) continue; const n = Math.min(Math.floor(g.dust), this.most); let h = this.herds.get(g.name); if (n < 1 && !h) continue; const found = !h; if (found) { if (!f.colony.room(g.name)) continue; h = this.herd(g.name, n); } seen.add(g.name); const shown = found || f.watched(g); if (!shown && h.count) { h.hidden = true; h.owed = 0; continue; } const back = h.hidden; h.hidden = false; h.owed += dt; h.due -= real; // nobody moves where nobody is looking
       if (h.due > 0 && h.count && !h.waiting.length && n >= h.live && n - h.live < 40) continue; if (!ready) begin(); const c = f.crowdOf(g, this.rows); if (c) h.c = c; if (!h.c) { if (!h.count) this.drop(g.name); continue; } h.due = this.gap(f.seen(g)) * (0.9 + 0.2 * Math.random()); const w = h.c;
       // too small a page for them all: carry everyone over to a bigger one with this very step
       let count = Math.max(n, h.live); const to = 1 - h.now, need = Math.ceil((count + h.waiting.length) / CROWD_W); if (need > h.side[to].rows) { this.free(h.side[to]); h.side[to] = this.page(Math.min(Math.ceil(this.most / CROWD_W) + 1, Math.ceil(Math.max(need, h.side[to].rows) * 1.4))); }
       if (h.waiting.length && n >= h.live) { const s = h.side[h.now]; gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, s.t); for (const b of h.waiting) { const i = h.live, y = Math.floor(i / CROWD_W); if (y >= s.rows) break; gl.texSubImage2D(gl.TEXTURE_2D, 0, i % CROWD_W, y, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, packBug(b.x - Math.cos(b.a) * b.v * h.owed - h.sx, b.y - Math.sin(b.a) * b.v * h.owed - h.sy, b.a, b.v, b.s)); h.live++; } g.dust = Math.max(g.dust, h.live); count = Math.max(count, h.live); } h.waiting.length = 0;
-      const keep = Math.max(0, Math.min(count, n)); if (keep < count) { h.out = n < h.keep ? Math.min(h.out, 0.02) : h.out + h.owed; h.keep = n; if (h.out > (g.leave ? 7.2 : 0.7)) { count = h.live = keep; h.out = 0; h.keep = undefined; } } else { h.out = 0; h.keep = undefined; }
+      const keep = Math.max(0, Math.min(count, n)); if (keep < count) { h.out = n < h.keep ? Math.min(h.out, 0.02) : h.out + h.owed; h.keep = n; if (h.out > 0.7) { count = h.live = keep; h.out = 0; h.keep = undefined; } } else { h.out = 0; h.keep = undefined; }
       if (!count) { h.count = 0; h.owed = 0; if (!g.dustTo) this.drop(g.name); continue; } const rows = Math.ceil(count / CROWD_W), from = h.side[h.now], into = h.side[to];
       gl.uniform1f(u.uDt, Math.min(0.12, h.owed)); h.owed = 0; gl.uniform2f(u.uShift, h.sx, h.sy); h.sx = h.sy = 0;
-      gl.uniform1ui(u.uSalt, h.salt); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uLive, h.live); gl.uniform1i(u.uKeep, keep); gl.uniform1f(u.uOut, g.leave ? h.out : 9); gl.uniform1i(u.uBirth, (found || f.greet > 0) && !g.born && f.greet > 0 ? 0 : g.hatch > 0 && g.army ? 2 : 1); gl.uniform1f(u.uN, count); gl.uniform1f(u.uSize, Math.max(f.speck, g.size)); gl.uniform1f(u.uPack, g.army || w.shared ? 0 : g.size > 5 ? 1 : 0); gl.uniform1f(u.uCarry, w.carry); gl.uniform1f(u.uQuick, f.quick(g)); gl.uniform1f(u.uWide, 5 + Math.min(16, Math.sqrt(count) * 0.09)); gl.uniform4f(u.uLand, f.landX, f.landY, g.army ? f.side ? 2 : 1 : 0, f.side ? f.surface() : 0);
-      gl.uniform1i(u.uM, w.m); gl.uniform2f(u.uRing, w.r0, w.r1); gl.uniform4fv(u.uRoom, w.room); gl.uniform4fv(u.uWay, w.way); gl.uniform4fv(u.uWayK, w.wayK); gl.uniform2fv(u.uMum, w.mum); gl.uniform1i(u.uRow, w.row); gl.uniform1i(u.uSides, w.sides); if (w.sides) { gl.uniform4fv(u.uSide, w.side); gl.uniform4fv(u.uSideK, w.sideK); } gl.uniform4fv(u.uTrail, w.trail); gl.uniform4fv(u.uTrailK, w.trailK); gl.uniform1i(u.uRaidRoom, w.raid);
+      gl.uniform1ui(u.uSalt, h.salt); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uLive, h.live); gl.uniform1i(u.uKeep, keep); gl.uniform1i(u.uBirth, back || ((found || f.greet > 0) && !g.born && f.greet > 0) ? 0 : 1); gl.uniform1f(u.uN, count); gl.uniform1f(u.uSize, Math.max(f.speck, g.size)); gl.uniform1f(u.uPack, !g.army && g.size > 5 ? 1 : 0); gl.uniform1f(u.uCarry, w.carry); gl.uniform1f(u.uQuick, f.quick(g)); gl.uniform1f(u.uWide, 5 + Math.min(16, Math.sqrt(count) * 0.09)); gl.uniform4f(u.uLand, f.side ? f.span : REACH, REACH, g.army ? f.side ? 2 : 1 : 0, f.side ? f.surface() : 0);
+      gl.uniform4fv(u.uRoom, w.room); gl.uniform4fv(u.uWay, w.way); gl.uniform4fv(u.uWayK, w.wayK); gl.uniform2fv(u.uMum, w.mum); gl.uniform4fv(u.uUp, w.up); gl.uniform4fv(u.uUpWay, w.upWay); gl.uniform1i(u.uRow, w.row); gl.uniform1i(u.uSides, w.sides); if (w.sides) { gl.uniform4fv(u.uSide, w.side); gl.uniform4fv(u.uSideK, w.sideK); } gl.uniform4fv(u.uTrail, w.trail); gl.uniform4fv(u.uTrailK, w.trailK); gl.uniform1i(u.uHunts, w.raid);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, from.t); gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb); gl.viewport(0, 0, CROWD_W, rows); gl.drawArrays(gl.TRIANGLES, 0, 3); h.now = to; h.live = count; h.count = count; g.born = true; this.moved += count;
       // once, make sure the card really did it: if not, the page looks after the swarm by itself
       if (!this.proven && (h.steps = (h.steps || 0) + 1) > 9) { this.proven = true; const U = new Uint32Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, U); if (!(readBug(U, 0).grow > 0)) { console.warn('[Swarm to Scale] the graphics card cannot move the crowd'); gl.bindFramebuffer(gl.FRAMEBUFFER, null); this.empty(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); this.ok = false; this.programs = null; if (time) gl.endQuery(this.clock.TIME_ELAPSED_EXT); return; } }
@@ -221,13 +224,13 @@ class Dust {
     const gl = this.gl, W = f.cv.width, H = f.cv.height, z = f.cam.z; if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.made = 0;
     // points vanish when their middle leaves the view, so the view is made a little larger than the canvas
     const guard = Math.min(520, Math.floor(this.max / 2)); gl.viewport(-guard, -guard, W + guard * 2, H + guard * 2); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); this.drawn = 0;
-    const list = groups.filter(g => { const h = this.herds.get(g.name); return h && h.count; }).sort((a, b) => a.size - b.size), wave = f.wave; let last = null;
+    const list = groups.filter(g => { const h = this.herds.get(g.name); return h && h.count && !h.hidden; }).sort((a, b) => a.size - b.size), wave = f.wave; let last = null;
     for (const g of list) {
       const h = this.herds.get(g.name), size = f.seen(g), fade = 1 - clamp((size - 210) / 90, 0, 1); if (fade <= 0) continue;
-      const k = size >= 7 ? this.kind(g.skin, size * f.dpr > 72) || this.kind(g.skin) || this.kinds.get(g.skin) || this.kinds.get(g.name) : null, tiny = !k && size * f.dpr < 4.2, p = this.programs[k ? 0 : tiny ? 3 : 1], u = p.u, box = k ? 1.7 : tiny ? 1.3 : 1.5;
+      const k = size * f.dpr >= 9 ? this.kind(g.skin, size * f.dpr > 72) || this.kind(g.skin) || this.kinds.get(g.skin) || this.kinds.get(g.name) : null, tiny = !k && size * f.dpr < 4.2, p = this.programs[k ? 0 : tiny ? 3 : 1], u = p.u, box = k ? 1.7 : tiny ? 1.3 : 1.5;
       if (last !== p) { last = p; gl.useProgram(p.P); gl.uniform2f(u.uView, f.w, f.h); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform3f(u.uCam, f.cam.x, f.cam.y, z); gl.uniform2f(u.uGuard, W / (W + guard * 2), H / (H + guard * 2)); gl.uniform1f(u.uDpr, f.dpr); gl.uniform4f(u.uRipple, wave ? wave.r : -999, wave ? wave.w : 1, wave ? wave.white : 0, 0); gl.uniform3fv(u.uGround, f.floorRGB()); }
       gl.uniform1f(u.uAge, h.owed); gl.uniform2f(u.uShift, h.sx, h.sy); gl.uniform1f(u.uFade, fade); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); if (k) gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); if (!tiny) gl.uniform1f(u.uHalo, k ? 2.6 * clamp((size - 6) / 5, 0, 1) : 0.6 * clamp((box * size * f.dpr - 3.5) / 5, 0, 1)); gl.uniform1f(u.uMark, /~lantern/.test(g.skin) ? 0.3 : /~(?!guard|lv)/.test(g.skin) ? 0.08 : 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, h.side[h.now].t); if (k) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, k.tex); } gl.drawArrays(gl.POINTS, 0, h.count); this.drawn += h.count;
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, h.side[h.now].t); if (k) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, k.tex); } const shown = g.size * z < size * 0.99 && z < f.scale ? Math.ceil(h.count * Math.pow(z / f.scale, 0.76)) : h.count; gl.drawArrays(gl.POINTS, 0, shown); this.drawn += shown; // from further off, fewer of the smallest are needed to look as many
     }
     if (this.timing) { gl.endQuery(this.clock.TIME_ELAPSED_EXT); this.timers.push(this.timing); this.timing = null; }
   }

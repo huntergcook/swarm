@@ -2,11 +2,15 @@
 
 A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson. It is the same idle game underneath, but the screen is the swarm.
 
-Black bugs crawl over one flat colour, forage and hunt by themselves. The nest is dug the way a family grows: the newest creature lives by the egg, its young have chambers off its own, and so on out to the drones, so every branch is one line of descent. It is remembered between visits and keeps being dug while you are away. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
+Black bugs crawl over one flat colour, forage and hunt by themselves. Every kind has a room of its own, wound outwards from the egg: drones first, the newest creature at the far end, soldiers in an arm to themselves. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
 
-The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants. Pinch or scroll to go the other way: specks become bugs, time slows down, and chambers say who lives in them.
+The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches yesterday's giants turn into ants. The land grows past the edges of the screen; drag to look around it and pinch or scroll to zoom. Close in, specks become bugs, time slows down, and rooms say who lives in them.
 
 It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it moves nobody.
+
+## The map
+
+The whole nest is laid out before the first room is dug (`layout` in `src/colony.js`). Every room there will ever be, for all twenty creatures and eleven soldiers, gets a plot with ground kept free round it, a tunnel that crosses nothing, and a place on a line that winds outwards from the egg. Rooms open, grow inside their plots and never move, so nothing overlaps and the map is the same on every device. Each world has another one, picked from a short list that came out well. `test/map.test.mjs` checks them all.
 
 ## A check-in
 
@@ -41,7 +45,7 @@ The original engine runs unmodified from `../swarmsim-coffee`. New rules are a l
 
 ## How they move
 
-Every insect has a place, a heading, a speed and a stride. It turns, walks and stops, and nothing is ever put anywhere: when a chamber moves, a tunnel fills in or a mother wanders off, they notice and walk. The page looks after the few hundred you can tell apart (`src/field.js`). The rest live in textures on the graphics card, where a shader moves everybody one step each frame by the same rules (`src/dust.js`). `node test/motion.mjs mid 6 evolve` follows every one of them and reports the largest step anyone took, anything that slid sideways, and anything that appeared or vanished at full size.
+Every insect has a place, a heading, a speed and a stride. It turns, walks and stops, and nothing is ever put anywhere. The page looks after the few hundred you can tell apart (`src/field.js`). The rest live in textures on the graphics card, where a shader moves everybody one step each frame by the same rules (`src/dust.js`). `node test/motion.mjs mid 6 evolve` follows every one of them and reports the largest step anyone took, anything that slid sideways, and anything that appeared or vanished at full size.
 
 Every upgrade shows. A level is a new shape every so often (`RANKS` in `src/bugs.js`), faster creatures walk faster, twins leave pairs of eggs round their chamber, a hatchery is a brood cell, an expansion is a mound on the border, and ancestry and mutations mark the egg.
 
@@ -96,7 +100,7 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, painted again only when something on them has moved |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature, how it changes with its level, and the marks of each strain |
-| `src/colony.js` | The nest: a family tree of chambers, tunnels and side galleries |
+| `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |
 | `src/dust.js` | The crowd: up to two million bugs, moved and drawn on the graphics card |
 | `src/field.js` | The swarm: who goes where, how they walk, and what they eat |
 | `src/camera.js` | Zooming and looking around |

@@ -32,6 +32,20 @@ h2, h3, p { margin: 0; }
 
 .have, .stats, .egg b, .egg span, .egg small { paint-order: stroke; -webkit-text-stroke: 4px var(--ground); }
 
+/* the land runs on under the figures, and fades out behind them */
+.fade { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fy) + 34px); pointer-events: none; transition: opacity .3s; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 78%, transparent) 46%, color-mix(in srgb, var(--ground) 92%, transparent)); }
+.fade.up { inset: 0 0 auto; height: calc(var(--fh) + 34px); rotate: 180deg; }
+.close .fade, .still .fade { opacity: 0; }
+
+@media (min-width: 800px) { .fade { left: 50%; right: auto; width: min(1100px, 100%); translate: -50% 0; background: radial-gradient(50% 100% at 50% 100%, color-mix(in srgb, var(--ground) 92%, transparent), color-mix(in srgb, var(--ground) 72%, transparent) 55%, transparent); } .fade.up { inset: 0 auto auto 0; translate: none; rotate: none; width: 620px; height: 250px; background: radial-gradient(100% 100% at 0 0, color-mix(in srgb, var(--ground) 92%, transparent), color-mix(in srgb, var(--ground) 66%, transparent) 55%, transparent); } }
+
+/* back to the egg, once you have wandered off */
+.home { position: absolute; right: 14px; bottom: calc(var(--fy) + 8px); width: 46px; height: 46px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+.home i { width: 17px; height: 22px; background: #fff; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; }
+.home::before { content: ""; position: absolute; inset: -6px; }
+.home[hidden] { display: none; }
+.still .home, .close .home { display: none; }
+
 /* what the scouts brought back */
 .find { position: absolute; left: var(--hx); top: var(--hy); width: 40px; height: 50px; margin: -25px 0 0 -20px; background: #fff; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; box-shadow: 0 0 0 4px var(--ink); animation: find 2.8s infinite; }
 .find::before { content: ""; position: absolute; inset: -12px; }
@@ -75,7 +89,7 @@ h2, h3, p { margin: 0; }
 .egg small { display: none; }
 
 .title, .later { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; font-weight: 700; font-size: 17px; line-height: 1.25; }
-.title { top: calc(var(--hy) - var(--big) * 2.3); }
+.title { top: var(--ty); }
 .title b, .later b { display: block; font-size: clamp(44px, 12vw, 92px); font-weight: 800; font-stretch: 78%; line-height: .95; letter-spacing: -0.03em; padding: 0 12px; text-wrap: balance; }
 .title b, .title span, .later b { paint-order: stroke; -webkit-text-stroke: 8px var(--ground); }
 .title.on { animation: title 3.4s both; }

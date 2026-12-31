@@ -38,11 +38,11 @@ Object.assign(Field.prototype, {
   // ---- where things are
   // the border bends in towards you while a rival is ahead, and out again as it gives way
   dent() { const r = this.extra.rival; return r ? (50 - r.line) / 50 * 0.24 : 0; },
-  rivalAt() { const r = this.extra.rival, k = 1.1 + (r.line - 50) / 50 * 0.16, m = this.big * 0.72; if (this.side) return [this.hx + (Math.cos(r.side) > 0 ? 1 : -1) * (this.w / 2 - m), this.hy + this.surface() - m * 0.5]; return [clamp(this.hx + Math.cos(r.side) * this.landX * k, m, this.w - m), clamp(this.hy + Math.sin(r.side) * this.landY * k, this.hy - this.ry - m * 0.2, this.hy + this.ry - m * 0.2)]; },
-  giantAt() { const g = this.extra.giant, t = g.part * 2 - 1, c = Math.cos(g.side), s = Math.sin(g.side), far = 1.12; if (this.side) return [this.hx + (c > 0 ? 1 : -1) * t * this.w * 0.62, this.hy + this.surface() - this.big * 0.7, c > 0 ? 0 : Math.PI]; return [this.hx + (c * t * far - s * g.wide) * this.landX * 1.1, this.hy + (s * t * far + c * g.wide) * this.landY * 1.1, Math.atan2(s * this.landY, c * this.landX)]; },
-  buriedAt(i) { const a = i * 2.4 + 0.9, r = 0.44 + 0.055 * i; return [this.hx + Math.cos(a) * r * this.landX, this.hy + Math.sin(a) * r * this.landY * (this.side ? 0.9 : 1) + (this.side ? this.landY * 0.1 : 0)]; },
+  rivalAt() { const r = this.extra.rival, k = (r.line - 50) / 50 * 34 + this.big * 0.86; if (this.side) return [(Math.cos(r.side) > 0 ? 1 : -1) * (this.span + 10), this.surface() - this.big * 0.36]; const R = this.edge(r.side) * REACH + k; return [Math.cos(r.side) * R, Math.sin(r.side) * R]; },
+  giantAt() { const g = this.extra.giant, t = g.part * 2 - 1, c = Math.cos(g.side), s = Math.sin(g.side), R = this.span * 1.2 + 40; if (this.side) return [(c > 0 ? 1 : -1) * t * R, this.surface() - this.big * 0.7, c > 0 ? 0 : Math.PI]; return [(c * t - s * g.wide) * R, (s * t + c * g.wide) * R, g.side]; },
+  buriedAt(i) { const q = this.colony.plan && this.colony.plan.old[i]; return q ? [q.x, q.y] : [0, NEST * 1.5]; },
   paleAt() { const p = this.extra.pale, c = p && this.colony.room(p.n), g = p && this.groups.get(p.n); if (!c || !g) return null; const a = p.a + this.t * 0.02, r = c.r * p.d; return { x: this.hx + c.x + Math.cos(a) * r + Math.sin(this.t * 0.7) * g.size * 0.6, y: this.hy + c.y + Math.sin(a) * r + Math.cos(this.t * 0.53) * g.size * 0.6, a: a + 1.6 + Math.sin(this.t * 0.6), size: Math.max(g.size, this.speck), g }; },
-  surface() { return -this.landY * 0.74; },
+  surface() { return -NEST - 150; },
   // what is under this point, other than the swarm
   oddAt(x, y) {
     const e = this.extra, z = this.cam.z, near = (q, r) => q && Math.hypot(q[0] - x, q[1] - y) < r; const p = this.paleAt(); if (p && p.size * z >= 6 && Math.hypot(p.x - x, p.y - y) < p.size * 0.6 + 7 / z) return { what: 'pale' };
@@ -50,16 +50,16 @@ Object.assign(Field.prototype, {
   },
   deepAt(x, y) { const e = this.extra; for (let i = 0; i < (e.dug || 0); i++) { const [bx, by] = this.buriedAt(i); if (Math.hypot(bx - x, by - y) < this.big * 0.42) return { what: 'buried', i }; } return null; },
 
-  // ---- under everything
+  // ---- under everything: painted with the land, so whatever is dug goes over it
   drawUnder(x) {
     const e = this.extra, { hx, hy, big } = this, dark = k => `rgba(12,6,24,${k})`; x.lineCap = 'round'; x.lineJoin = 'round';
     if (e.sleeper > 0.01) { // one long shape, wound round the nest. You see as much of it as you have dug.
-      const R0 = this.nest * 1.25, R1 = Math.max(this.landX, this.landY) * 1.02, turns = 2.15, at = k => { const a = 0.6 + k * turns * TAU, r = R0 + (R1 - R0) * Math.pow(k, 0.85); return [hx + Math.cos(a) * r * Math.min(1, this.landX / R1 + 0.25), hy + Math.sin(a) * r * Math.min(1, this.landY / R1 + 0.25)]; };
-      const n = Math.ceil(110 * e.sleeper), breath = 1 + 0.05 * Math.sin(this.t * 0.5); x.strokeStyle = dark(0.075); x.lineWidth = big * 0.62 * breath; x.beginPath(); for (let i = 0; i <= n; i++) x.lineTo(...at(i / 110)); x.stroke();
+      const R0 = this.nest * 1.25, turns = 2.15, at = k => { const a = 0.6 + k * turns * TAU, R1 = this.side ? this.span * 0.8 : this.edge(a) * REACH * 0.97, r = R0 + (R1 - R0) * Math.pow(k, 0.85); return [Math.cos(a) * r, Math.sin(a) * r * (this.side ? 0.7 : 1)]; };
+      const n = Math.ceil(110 * e.sleeper), breath = 1; x.strokeStyle = dark(0.075); x.lineWidth = big * 0.62 * breath; x.beginPath(); for (let i = 0; i <= n; i++) x.lineTo(...at(i / 110)); x.stroke();
       x.lineWidth = big * 0.07; for (let i = 2; i < n; i += 2) { const [ax, ay] = at(i / 110), [bx, by] = at((i + 0.6) / 110), l = Math.hypot(bx - ax, by - ay) || 1, u = -(by - ay) / l, v = (bx - ax) / l, w = big * 0.27 * breath; x.beginPath(); x.moveTo(ax - u * w, ay - v * w); x.quadraticCurveTo(ax + v * w * 0.5, ay - u * w * 0.5, ax + u * w, ay + v * w); x.stroke(); }
     }
     for (let i = 0; i < Math.min(9, Math.ceil(e.buried || 0)); i++) { const k = clamp(e.buried - i, 0, 1), [bx, by] = this.buriedAt(i), q = big * 0.86; x.save(); x.translate(bx, by); x.rotate(i * 1.7); x.scale(q, q); x.lineJoin = 'round'; x.globalAlpha = 0.34 * k; FOSSILS[i](x, '#0c0618', this.colour()); x.restore(); } x.globalAlpha = 1;
-    const days = Math.min(70, e.rings || 0); x.strokeStyle = dark(0.09); let r = this.nest * 1.07; for (let i = 0; i < days; i++) { x.lineWidth = i % 7 === 6 ? 2 : 1; x.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * TAU, q = r * (1 + 0.012 * Math.sin(a * 4 + i * 0.4)); x.lineTo(hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.stroke(); r += Math.max(1.7, 4.4 * Math.exp(-i / 22)); }
+    const days = Math.min(70, e.rings || 0); x.strokeStyle = dark(0.09); let r = this.nest * 1.07; for (let i = 0; i < days; i++) { if (r > NEST * 1.6) break; x.lineWidth = i % 7 === 6 ? 2 : 1; x.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * TAU, q = r * (1 + 0.012 * Math.sin(a * 4 + i * 0.4)); x.lineTo(hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.stroke(); r += Math.max(1.5, 3.2 * Math.exp(-i / 14)); }
   },
   // the floor of a special chamber
   drawHalls(x) {
@@ -106,12 +106,12 @@ Object.assign(Field.prototype, {
   // now and then the crowd makes a shape: a few seconds to gather, a while to hold it, and home again
   shape(dt) { const f = this.form; if (!f) return; f.t += dt; const hold = f.long || 8; f.k = f.t < 4 ? f.t / 4 : f.t < 4 + hold ? 1 : 1 - (f.t - 4 - hold) / 4; if (f.k <= 0 && f.t > 4) this.form = null; },
   shapeAt(s, u, v, w) {
-    const r = Math.min(this.landX, this.landY) * 0.82, t = this.t, a = u * TAU + t * 0.06; if (s === 0) return [Math.cos(a) * r * (0.86 + 0.14 * v), Math.sin(a) * r * (0.86 + 0.14 * v)]; if (s === 1) { const q = u * 15.7 + t * 0.25, k = r * (0.12 + 0.88 * u); return [Math.cos(q) * k, Math.sin(q) * k]; }
+    const r = Math.min(this.span * 0.8, 240), t = this.t, a = u * TAU + t * 0.06; if (s === 0) return [Math.cos(a) * r * (0.86 + 0.14 * v), Math.sin(a) * r * (0.86 + 0.14 * v)]; if (s === 1) { const q = u * 15.7 + t * 0.25, k = r * (0.12 + 0.88 * u); return [Math.cos(q) * k, Math.sin(q) * k]; }
     if (s === 2) { if (v < 0.45) return [Math.cos(a) * r, Math.sin(a) * r * 0.5]; const k = r * 0.3 * Math.sqrt(w); return [Math.cos(a) * k, Math.sin(a) * k]; } if (s === 3) return [(u * 2 - 1) * r * 1.1, Math.sin(u * 12.6 + t * 0.8) * r * 0.28 + (Math.floor(v * 3) - 1) * r * 0.42]; const k = r * (1 - 0.5 * Math.abs(Math.cos(a * 2.5))) * (0.8 + 0.2 * v); return [Math.cos(a) * k, Math.sin(a) * k];
   },
   // keep the view on one insect
-  watch(b) { this.followed = b || null; if (b) { this.cam.pin = null; this.cam.zTo = Math.min(this.cam.max, Math.max(3.2, clamp(90 / b.g.size, 2.5, 12))); } },
-  trail(dt) { const b = this.followed; if (!b) return; if (b.dying || !this.bugs.includes(b) || this.cam.zTo < 1.3) { this.followed = null; return; } const k = Math.min(1, dt * 4); this.cam.x += (b.x - this.cam.x) * k; this.cam.y += (b.y - this.cam.y) * k; this.cam.hold(); },
+  watch(b) { this.followed = b || null; if (b) { this.cam.look(this.cam.x, this.cam.y); this.cam.zTo = Math.min(this.cam.max, Math.max(this.cam.z0 * 2.2, clamp(90 / b.g.size, 2.5, 12))); } },
+  trail(dt) { const b = this.followed; if (!b) return; if (b.dying || !this.bugs.includes(b) || this.cam.zTo < this.cam.z0 * 1.2) { this.followed = null; return; } const k = Math.min(1, dt * 4); this.cam.x += (b.x - this.cam.x) * k; this.cam.y += (b.y - this.cam.y) * k; this.cam.hold(); },
 });
 
 // a low hum that deepens as the swarm grows. Nothing is made until it is switched on.
