@@ -131,7 +131,8 @@ class Parts {
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k]; return h;
   }
   has(id) { const s = this.s; return !!s.open[id] && !s.off[id]; }
-  now() { return this.R.g.now.getTime(); }
+  // while the time away is being worked out, it is as late as it was then
+  now() { return (this.R.when || this.R.g.now).getTime(); }
   roll(n) { return Math.floor(this.R.rand() * n); }
   pick(l) { return l[this.roll(l.length)]; }
   note(text) { const s = this.s; s.diary.push([this.now(), text]); if (s.diary.length > 60) s.diary.splice(0, s.diary.length - 60); }
@@ -154,7 +155,7 @@ class Parts {
 
   // ---- what all of it does to the numbers
   fx() {
-    const R = this.R, st = R.st, s = this.s, out = [], add = l => { for (const f of l || []) out.push(f); }, hour = R.g.now.getHours(), now = this.now();
+    const R = this.R, st = R.st, s = this.s, out = [], add = l => { for (const f of l || []) out.push(f); }, hour = (R.when || R.g.now).getHours(), now = this.now();
     const double = this.has('season') ? this.season().good : []; for (const n in st.strains) { const l = st.strains[n], cross = this.has('hybrid') && l.length > 1; for (const k of l) for (const [who, stat, by] of (STRAINS[k] || RARE[k] || {}).fx || []) { const w = who === 'self' ? n : who === 'below' ? R.makesOf(n) : who; if (!w) continue; if (!STRAINS[k]) out.push([w, stat, by]); if (double.includes(k)) out.push([w, stat, by]); if (cross && by > 0) out.push([w, stat, Math.sqrt(by)]); } }
     if (this.has('orders')) add((ORDERS[s.order] || {}).fx);
     if (this.has('temper')) { const m = this.mood(); if (m.by && TEMPERS[m.k].is[1]) out.push([...TEMPERS[m.k].is, 1 + m.by]); }

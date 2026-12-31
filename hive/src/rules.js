@@ -102,6 +102,22 @@ class Rules {
     if (n === 'meat' || n === 'larva' || n === 'territory') return;
     for (const [who, stat, by] of this.bonuses()) if (this.reaches(who, n)) stats[stat] = new this.D(stats[stat] == null ? 1 : stats[stat]).times(by);
   }
+  // ---- catching up with the clock
+  // Nobody was here: the page was closed, or hidden, or the computer asleep. What was made in the meantime is worked out stretch by stretch,
+  // each with the bonuses of its own hour, and automatic hatching goes on as if the page had been open.
+  // since: when somebody was last here. Says how long that was and what there is more of, once it is long enough to mention.
+  catchUp(since) {
+    const g = this.g, date = this.s.state.date, to = g.now.getTime(), from = date.reified.getTime(), at = t => { this.when = t === null ? null : new Date(t); }, passing = this.passing; since = Math.min(to, Math.max(since || 0, from)); this.here = to; if (!(to - from > 6e4)) return null;
+    const secs = (to - since) / 1000, had = {}, marks = new Set([to]); let busy = this.st.auto || Object.keys(this.st.instinct).length > 0, own = null;
+    try { // the hours at which a bonus changes
+      this.passing = true; const step = Math.max(HOUR, (to - from) / 400), sign = t => { at(t); return JSON.stringify(this.P.fx()); }; let a = from, was = null; for (let b = Math.ceil((from + 1) / step) * step; a < to; b += step) { const e = Math.min(b, to), now = sign((a + e) / 2); if (was !== null && now !== was) marks.add(a); was = now; a = e; }
+      if (secs > 90) marks.add(since); if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) marks.add(Math.round(since + (to - since) * i / n)); }
+      own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const began = performance.now(); let last = from; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
+      const count = () => { for (const u of g.unitlist()) if (!u.unittype.disabled && u.isVisible()) had[u.name] = u.count(); }; if (since <= from) { at(from); g.cache.onUpdate(); g.now = new Date(from); count(); }
+      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; if (t === since) count(); if (busy && t > since && t < to) { this.act(); if (performance.now() - began > 450) busy = false; } }
+    } finally { at(null); if (own) this.s.save = own; else delete this.s.save; g.now = new Date(to); g.cache.onUpdate(); this.passing = passing; } this.s.save();
+    if (secs <= 90) return null; const gains = []; for (const n in had) { const d = g.unit(n).count().minus(had[n]); if (d.greaterThan(0)) gains.push({ n, d }); } return { secs, gains };
+  }
   change(fn) { this.touch(); return this.g.withSave(fn); }
   // the player did this, not the passing of time: it counts as having played here
   touch() { if (this.onTouch && !this.passing && performance.now() - (this.clicked || -1e9) < 1000) this.onTouch(); }

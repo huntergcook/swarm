@@ -13,16 +13,18 @@ angular.module('swarmApp', ['swarmEnv', 'swarmSpreadsheetPreload2'])
   .value('mtx', { convert() { } })
   .value('kongregate', { reportStats() { }, isKongregate: () => false })
   .factory('storage', () => ({ storages: { list: [] }, getItem: (k) => window.localStorage.getItem(k), setItem: (k, v) => window.localStorage.setItem(k, v), removeItem: (k) => window.localStorage.removeItem(k) }));
-window.startEngine = function startEngine() {
+// before: what bends the engine's numbers has to be in place before a save is read, because the time away is worked out right then
+window.startEngine = function startEngine(before) {
   const root = document.createElement('div'); root.hidden = true; document.body.append(root);
   const inj = window.HIVE_INJECTOR = angular.bootstrap(root, ['swarmApp']); window.HIVE_FORK = true;
   const game = inj.get('game'), session = inj.get('session'); inj.get('statistics'); inj.get('achievementslistener');
-  const out = { inj, game, session, fresh: false, broken: null, away: null }; let saved = null; try { saved = session.getStoredSaveData(); } catch (e) { out.broken = e; }
+  const out = { inj, game, session, fresh: false, broken: null, away: null, rules: before ? before(inj) : null }; let saved = null; try { saved = session.getStoredSaveData(); } catch (e) { out.broken = e; }
   if (saved) { try { game.importSave(saved, true); } catch (e) { out.broken = e; out.backup = saved; game.reset(true); } } else { out.fresh = true; game.reset(true); }
   inj.get('backfill').run(game);
-  // what was produced while the page was closed, in the original's own arithmetic
+  // when the page was last open
   // (dates stamped while loading, such as the daily crystals, say nothing about when the player left)
-  try { const dt = session.state.date, now = Date.now(), from = dt.loaded ? dt.loaded.getTime() : now, hb = Date.parse(window.localStorage.getItem('swarm-to-scale:heartbeat')) || 0, closed = Math.max(hb, ...Object.keys(dt).filter(k => k !== 'loaded' && k !== 'saved' && dt[k].getTime() < from).map(k => dt[k].getTime())), secs = (now - closed) / 1000; if (!out.fresh && secs > 90) { const at = (closed - dt.reified.getTime()) / 1000, gains = []; for (const u of game.unitlist()) { if (u.unittype.disabled || !u.isVisible() || u.velocity().isZero()) continue; const d = u.count().minus(u._countInSecsFromReified(new Decimal(Math.max(0, at)))); if (d.greaterThan(0)) gains.push({ n: u.name, d }); } out.away = { secs, gains }; } } catch (e) { console.warn('offline gains', e); }
-  session.onHeartbeat(); setInterval(() => session.onHeartbeat(), 20000); window.addEventListener('pagehide', () => session.onClose());
+  try { const dt = session.state.date, from = dt.loaded ? dt.loaded.getTime() : Date.now(), hb = Date.parse(window.localStorage.getItem('swarm-to-scale:heartbeat')) || 0, closed = Math.max(hb <= from ? hb : 0, ...Object.keys(dt).filter(k => k !== 'loaded' && k !== 'saved' && dt[k].getTime() < from).map(k => dt[k].getTime())); if (!out.fresh && !out.broken && out.rules) out.away = out.rules.catchUp(closed); } catch (e) { console.warn('offline gains', e); }
+  // a page that is open but hidden is not being looked at, and hatches nothing until somebody is back
+  const seen = () => session.onHeartbeat(); seen(); setInterval(() => { if (!document.hidden) seen(); }, 20000); document.addEventListener('visibilitychange', () => { if (document.hidden) seen(); }); window.addEventListener('pagehide', () => { if (!document.hidden) seen(); });
   return (window.ENGINE = out);
 };

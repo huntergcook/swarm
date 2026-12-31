@@ -16,7 +16,7 @@ The whole nest is laid out before the first room is dug (`layout` in `src/colony
 
 | | |
 |---|---|
-| **Coming back** | The time you were away plays as a few seconds of growing. |
+| **Coming back** | The time you were away plays as a few seconds of growing. It counts just as if the page had been open, automatic hatching and all. |
 | **Finds** | Scouts bring something back every four hours and hold up to three. Each is worth an hour of what it holds. |
 | **Eggs** | Tap a creature to hatch as many as you can afford. Undo works for 30 seconds. |
 | **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. Any of them can be silenced, and twins can be offered for the newest creatures only. |

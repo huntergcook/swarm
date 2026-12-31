@@ -60,7 +60,7 @@ class Cloud {
     if (blank || (this.seen && !mine)) this.take(r); else { this.waiting = r; this.ask(); }
   }
   take(r) {
-    const a = this.app, had = a.g.session.exportSave(), put = s => { a.g.importSave(s, false); a.inj.get('backfill').run(a.g); a.quiet = true; a.wait = {}; for (const q of a.rows.values()) q.e.remove(); a.rows.clear(); a.engine.fresh = false; a.engine.broken = null; a.g.save(); a.sample(); };
+    const a = this.app, had = a.g.session.exportSave(), put = s => { a.g.importSave(s, false); a.inj.get('backfill').run(a.g); a.R.catchUp(); a.quiet = true; a.wait = {}; for (const q of a.rows.values()) q.e.remove(); a.rows.clear(); a.engine.fresh = false; a.engine.broken = null; a.g.save(); a.sample(); };
     a.R.clicked = -1e9; try { put(r.save); this.seen = r.rev; this.touched = false; this.waiting = null; if (a.dialog.open) a.dialog.close(); a.toast('Carrying on from your other device', ['Undo', () => { put(had); this.touched = true; this.sync(); }], 9000); }
     catch (e) { try { put(had); } catch (q) { } this.waiting = null; this.touched = true; this.failed = true; a.toast('The save from your other device would not load', null, 7000, 'Nothing here has changed.'); }
   }

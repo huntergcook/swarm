@@ -1,10 +1,12 @@
 // The ground. Flat paper, cut and laid in layers: the wild earth steps down in terraces round your land, chambers are
 // sunk into it with their top edge in shadow, and loose soil lies where it was thrown out. One colour, a few shades of it.
 //
-// It is painted on two sheets, the land and what has been dug into it, larger than the screen so that they can be slid about
-// under it, and each is only painted again when something on it has changed. In between, a frame costs next to nothing here.
-// Every grain has a place of its own on the map and keeps it.
+// It is kept as tiles, in two layers: the land, and what has been dug into it. A frame paints no more than so many pixels of
+// them, whatever has happened, so nothing here can ever hold one up: what is in view comes first, from the middle outwards, and
+// until a tile is ready a coarse picture of the whole map stands in for it. When the view zooms, the tiles there are get
+// stretched until the ones for the new size are done. Every grain has a place of its own on the map and keeps it.
 
+const TILE = 512, LAYERS = ['landS', 'dugS'];
 const tint = (c, k) => k >= 0 ? mixHex(c, '#ffffff', k) : mixHex(c, INK, -k);
 
 // things lying about, by kind of ground. a: shaded side, b: body, c: lit side. One unit is about a pebble.
@@ -55,18 +57,24 @@ const FOSSILS = [
 
 Object.assign(Field.prototype, {
   // a wavy ring round the land, so far out from the border
-  terrace(off, seed) { const p = new Path2D(); for (let i = 0; i <= 180; i++) { const a = i / 180 * TAU, r = this.edge(a) * REACH + off * (1 + 0.24 * Math.sin(a * 3 + seed) + 0.16 * Math.sin(a * 5 - seed * 2) + 0.1 * Math.sin(a * 9 + seed * 3)); p.lineTo(Math.cos(a) * r, Math.sin(a) * r); } p.closePath(); return p; },
+  terrace(off, seed) {
+    let sum = 0; for (let i = 0; i < RIM; i++) sum = (sum * 31 + Math.round(this.rim[i] * 3000)) % 1e9; const all = this.rings_ && this.rings_.sum === sum ? this.rings_ : (this.rings_ = { sum, of: new Map() }); let p = all.of.get(off); if (p) return p; all.of.set(off, p = new Path2D()); for (let i = 0; i <= 180; i++) { const a = i / 180 * TAU, r = this.edge(a) * REACH + off * (1 + 0.24 * Math.sin(a * 3 + seed) + 0.16 * Math.sin(a * 5 - seed * 2) + 0.1 * Math.sin(a * 9 + seed * 3)); p.lineTo(Math.cos(a) * r, Math.sin(a) * r); } p.closePath(); return p;
+  },
   // squares of the map of this size that lie in the part being painted: f(x, y, number)
   squares(R, size, f) { for (let j = Math.floor(R.y / size); j * size < R.y + R.h; j++) for (let i = Math.floor(R.x / size); i * size < R.x + R.w; i++) f(i * size, j * size, i * 613 + j * 2287); },
   // loose grains, all in one go. where: true on the land, false off it
   // Where they lie never changes, so it is worked out once for each patch of ground and remembered.
   grains(x, R, colour, seed, share, where) {
-    const all = this.grit || (this.grit = new Map()); if (all.size > 900) all.clear(); x.fillStyle = colour; x.beginPath();
+    const all = this.grit || (this.grit = new Map()); if (all.size > 900) all.clear(); const dot = this.dots(x, colour, R);
     this.squares(R, 184, (X, Y, n) => {
       const key = seed * 1e7 + n; let q = all.get(key); if (!q) { const l = []; for (let i = 0; i < 64; i++) { const m = n * 64 + i; if (hash(m, seed) > share) continue; const px = X + 23 * (i % 8 + hash(m, seed + 1)), py = Y + 23 * ((i >> 3) + hash(m, seed + 2)); l.push(px, py, 0.5 + 1.1 * Math.pow(hash(m, seed + 3), 3), Math.hypot(px, py), Math.atan2(py, px)); } all.set(key, q = new Float32Array(l)); }
       const far = Math.hypot(X + 92, Y + 92), sure = where === undefined || far + 131 < this.low * REACH ? where !== false : far - 131 > this.high * REACH ? where === false : null; if (sure === false) return;
-      for (let i = 0; i < q.length; i += 5) { const px = q[i], py = q[i + 1], r = q[i + 2]; if (px < R.x || py < R.y || px > R.x + R.w || py > R.y + R.h || (sure === null && (q[i + 3] < this.edge(q[i + 4]) * REACH) !== where)) continue; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); }
-    }); x.fill();
+      for (let i = 0; i < q.length; i += 5) { const px = q[i], py = q[i + 1]; if (px < R.x - 2 || py < R.y - 2 || px > R.x + R.w + 2 || py > R.y + R.h + 2 || (sure === null && (q[i + 3] < this.edge(q[i + 4]) * REACH) !== where)) continue; dot.add(px, py, q[i + 2]); }
+    }); dot.end();
+  },
+  // a scatter of round grains, in one colour. Up close they are drawn round; from further off a square a pixel or two wide looks the same and costs next to nothing.
+  dots(x, colour, R) {
+    const k = (this.inkZ || this.cam.z) * this.dpr, x1 = R.x + R.w, y1 = R.y + R.h; let round = false; x.fillStyle = colour; return { add: (px, py, r) => { if (px + r < R.x || py + r < R.y || px - r > x1 || py - r > y1) return; if (r * k < 1.35) { const a = r * 1.77; x.fillRect(px - a / 2, py - a / 2, a, a); } else { if (!round) { round = true; x.beginPath(); } x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }, end: () => { if (round) x.fill(); } };
   },
   ashore(x, y, more = 0) { const d = Math.hypot(x, y); return d < this.edge(Math.atan2(y, x)) * REACH + more; },
   // what was thrown out of a hole: which way, how far, how large
@@ -88,9 +96,9 @@ Object.assign(Field.prototype, {
     this.squares(R, 210, (X, Y, n) => { if (hash(n, 31) > 0.62) return; const q = 46 + 60 * hash(n, 32), px = X + 210 * hash(n, 33), py = Y + 210 * hash(n, 34); x.fillStyle = tint(G, hash(n, 35) < 0.5 ? 0.05 : -0.035); x.beginPath(); for (let k = 0; k <= 30; k++) { const e = k / 30 * TAU, p = q * (1 + 0.2 * Math.sin(e * 2 + n) + 0.12 * Math.sin(e * 5 + n * 3)); x.lineTo(px + Math.cos(e) * p * 1.3, py + Math.sin(e) * p); } x.fill(); }); // paler and darker patches
     this.grains(x, R, tint(G, -0.15), 41, 0.3, true); this.grains(x, R, tint(G, 0.32), 51, 0.14, true); lying(104, G, 1.6, true); this.drawUnder(x);
     // the earth that came out of every hole lies round it
-    for (const [t, seed] of [[-0.2, 61], [0.26, 71]]) { x.fillStyle = tint(G, t); x.beginPath(); const throwOut = (X, Y, wall, n, s) => { if (X + 140 < R.x || Y + 140 < R.y || X - 140 > R.x + R.w || Y - 140 > R.y + R.h) return; const q = this.spill(s + seed); for (let i = 0; i < n; i++) { const a = q[i * 3], w = wall(a), d = w + q[i * 3 + 1], r = 0.6 + q[i * 3 + 2] * (1.2 - d / (w + 24)), px = X + Math.cos(a) * d, py = Y + Math.sin(a) * d; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of this.colony.rooms.values()) if (!c.gone && c.r > 6) throwOut(c.x, c.y, a => this.colony.wall(c, a) * 1.05, Math.round(8 + c.r * 0.5), c.seed * 7); throwOut(0, 0, () => NEST, 46, 3);
-      for (const c of this.colony.rooms.values()) for (const T of [{ x: c.x, y: c.y, qx: c.qx, qy: c.qy, ex: c.ex, ey: c.ey, len: c.len, w: c.w, k: c.k, s: c.seed * 11 }, ...c.sides.filter(s => s.k > 0).map(s => ({ x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y, len: s.len, w: s.w, k: s.k, s: s.s * 3 }))]) { if (T.k <= 0) continue; const X = (T.x + T.ex) / 2, Y = (T.y + T.ey) / 2, far = T.len * 0.6 + 30; if (X + far < R.x || Y + far < R.y || X - far > R.x + R.w || Y - far > R.y + R.h) continue; const q = this.spill(T.s + seed), n = Math.min(58, Math.round(T.len / 5)); for (let i = 0; i < n; i++) { const f = 1 - (i + 0.5) / n; if (f < 1 - T.k) break; const side = i & 1 ? 1 : -1, [px, py] = this.beside(T, f, side * (T.w * 0.5 + q[i * 3 + 1] * 0.8)), r = 0.5 + q[i * 3 + 2] * 0.8; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }
-      x.fill(); }
+    for (const [t, seed] of [[-0.2, 61], [0.26, 71]]) { const dot = this.dots(x, tint(G, t), R), throwOut = (X, Y, wall, n, s) => { if (X + 140 < R.x || Y + 140 < R.y || X - 140 > R.x + R.w || Y - 140 > R.y + R.h) return; const q = this.spill(s + seed); for (let i = 0; i < n; i++) { const a = q[i * 3], w = wall(a), d = w + q[i * 3 + 1], r = 0.6 + q[i * 3 + 2] * (1.2 - d / (w + 24)), px = X + Math.cos(a) * d, py = Y + Math.sin(a) * d; dot.add(px, py, r); } }; for (const c of this.colony.rooms.values()) if (!c.gone && c.r > 6) throwOut(c.x, c.y, a => this.colony.wall(c, a) * 1.05, Math.round(8 + c.r * 0.5), c.seed * 7); throwOut(0, 0, () => NEST, 46, 3);
+      for (const c of this.colony.rooms.values()) for (const T of [{ x: c.x, y: c.y, qx: c.qx, qy: c.qy, ex: c.ex, ey: c.ey, len: c.len, w: c.w, k: c.k, s: c.seed * 11 }, ...c.sides.filter(s => s.k > 0).map(s => ({ x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y, len: s.len, w: s.w, k: s.k, s: s.s * 3 }))]) { if (T.k <= 0) continue; const X = (T.x + T.ex) / 2, Y = (T.y + T.ey) / 2, far = T.len * 0.6 + 30; if (X + far < R.x || Y + far < R.y || X - far > R.x + R.w || Y - far > R.y + R.h) continue; const q = this.spill(T.s + seed), n = Math.min(58, Math.round(T.len / 5)); for (let i = 0; i < n; i++) { const f = 1 - (i + 0.5) / n; if (f < 1 - T.k) break; const side = i & 1 ? 1 : -1, [px, py] = this.beside(T, f, side * (T.w * 0.5 + q[i * 3 + 1] * 0.8)), r = 0.5 + q[i * 3 + 2] * 0.8; dot.add(px, py, r); } }
+      dot.end(); }
     x.restore();
   },
   // the same, cut down the middle
@@ -106,15 +114,15 @@ Object.assign(Field.prototype, {
   // ---- the second sheet: everything dug into it, and the border
   depth() { return Math.round(clamp((this.extra.look || 0) / 6, 0, 1) * 12) / 12; },
   diggings(x, R) {
-    const G = this.colour(), floor = this.floor(), fine = this.cam.near > 2.5, all = [...this.colony.rooms.values()].filter(c => c.k >= 0.97); x.save();
+    const G = this.colour(), floor = this.floor(), fine = (this.inkZ || this.cam.z) > this.cam.z0 * 2.5, all = [...this.colony.rooms.values()].filter(c => c.k >= 0.97); x.save();
     const deep = this.side ? tint(this.earth(), -0.34) : tint(floor, -0.3); this.colony.draw(x, deep, fine, 1.4, R); x.globalCompositeOperation = 'source-atop'; const d = this.depth(), n = d ? 2 + Math.round(4 * d) : 1; for (let i = 1; i <= n; i++) { const t = i / n, l = (3.4 + 3.6 * d) * (d ? 0.3 + 0.7 * t : 1); x.save(); x.translate(l * 0.62 * d, l * (1 - 0.2 * d)); this.colony.draw(x, i < n ? mixHex(deep, floor, Math.pow(t, 0.8)) : floor, fine, 1.4, R); x.restore(); } // the near wall throws its shadow in, and slopes a little more as everything turns solid
-    for (const [t, seed, big] of [[-0.13, 5, 1.1], [0.1, 9, 0.8]]) { x.fillStyle = tint(floor, t); x.beginPath(); const strew = (X, Y, most, full, n, s) => { if (X + full < R.x || Y + full < R.y || X - full > R.x + R.w || Y - full > R.y + R.h) return; const q = this.crumbs(full, n, s + seed); for (let i = 0; i < n; i++) { if (q[i * 4 + 2] > most) continue; const px = X + q[i * 4], py = Y + q[i * 4 + 1], r = q[i * 4 + 3] * big; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of all) strew(c.x, c.y, c.r, c.full, Math.round(c.full * 0.9), c.seed * 5); strew(0, 0, NEST, NEST, 90, 2); x.fill(); }
+    for (const [t, seed, big] of [[-0.13, 5, 1.1], [0.1, 9, 0.8]]) { const dot = this.dots(x, tint(floor, t), R), strew = (X, Y, most, full, n, s) => { if (X + full < R.x || Y + full < R.y || X - full > R.x + R.w || Y - full > R.y + R.h) return; const q = this.crumbs(full, n, s + seed); for (let i = 0; i < n; i++) { if (q[i * 4 + 2] > most) continue; const px = X + q[i * 4], py = Y + q[i * 4 + 1], r = q[i * 4 + 3] * big; dot.add(px, py, r); } }; for (const c of all) strew(c.x, c.y, c.r, c.full, Math.round(c.full * 0.9), c.seed * 5); strew(0, 0, NEST, NEST, 90, 2); dot.end(); }
     x.globalCompositeOperation = 'destination-over'; x.save(); x.translate(1.3 * d, 2.4 - 0.2 * d); this.colony.draw(x, this.side ? tint(this.earth(), 0.16) : tint(G, 0.24), fine, 1.4, R); x.restore(); x.globalCompositeOperation = 'source-over'; // and the far edge catches the light
     this.colony.stores(x, PALE, n => (this.groups.get(n) || {}).twins || 0); x.restore(); this.drawGlow(x); this.drawHalls(x); this.border(x, R);
   },
   // White stones, set a pace apart. Each keeps its own bearing from the egg, and moves out when the border does.
   border(x, R) {
-    const thin = Math.pow(this.cam.z / this.scale, 0.4), stones = (n, at) => { for (const [colour, dy, m] of [[this.side ? tint(this.earth(), -0.25) : tint(this.earth(), -0.22), 1.1, 1.12], [PALE, 0, 1]]) { x.fillStyle = colour; x.beginPath(); for (let i = 0; i < n; i++) { const [px, py] = at(i); if (px < R.x - 6 || py < R.y - 6 || px > R.x + R.w + 6 || py > R.y + R.h + 6) continue; const r = (1.2 + 1.05 * hash(i, 13)) / thin * m, a = hash(i, 15) * 3; x.moveTo(px + Math.cos(a) * r * 1.2, py + dy / thin + Math.sin(a) * r * 1.2); x.ellipse(px, py + dy / thin, r * 1.2, r * 0.92, a, 0, TAU); } x.fill(); } };
+    const thin = Math.pow((this.inkZ || this.cam.z) / this.scale, 0.4), stones = (n, at) => { for (const [colour, dy, m] of [[this.side ? tint(this.earth(), -0.25) : tint(this.earth(), -0.22), 1.1, 1.12], [PALE, 0, 1]]) { x.fillStyle = colour; x.beginPath(); for (let i = 0; i < n; i++) { const [px, py] = at(i); if (px < R.x - 6 || py < R.y - 6 || px > R.x + R.w + 6 || py > R.y + R.h + 6) continue; const r = (1.2 + 1.05 * hash(i, 13)) / thin * m, a = hash(i, 15) * 3; x.moveTo(px + Math.cos(a) * r * 1.2, py + dy / thin + Math.sin(a) * r * 1.2); x.ellipse(px, py + dy / thin, r * 1.2, r * 0.92, a, 0, TAU); } x.fill(); } };
     if (this.side) { const s = this.surface(), n = Math.floor(this.span * 2.4 / 10); stones(n, i => { const q = (i - n / 2) * 10 + 4 * hash(i, 14); return [q, s + 3.4 * (Math.sin(q * 0.022 + 1) + 0.5 * Math.sin(q * 0.057 - 2) + 0.25 * Math.sin(q * 0.12 + 1))]; }); }
     else { const n = 105 * Math.pow(2, Math.max(0, Math.round(Math.log2(TAU * this.span / 9.5 / 105 / thin)))); stones(n, i => { const a = (i + 0.3 * (hash(i, 14) - 0.5)) / n * TAU, r = this.edge(a) * REACH; return [Math.cos(a) * r, Math.sin(a) * r]; }); }
     this.drawMounds(x);
@@ -125,7 +133,7 @@ Object.assign(Field.prototype, {
   touch(which, x0, y0, x1, y1, pad = 0) { (this.spots_ || (this.spots_ = { landS: [], dugS: [] }))[which].push([Math.min(x0, x1) - pad, Math.min(y0, y1) - pad, Math.max(x0, x1) + pad, Math.max(y0, y1) + pad]); },
   // what has been dug, filled in or pushed since it was last painted, if anyone could tell
   drift() {
-    const was = this.painted || (this.painted = { rooms: new Map(), rim: new Float32Array(RIM), land: new Map() }), { rooms } = this.colony, now = this.clock || 0; if (this.staleDug || !this.dugS) { was.rooms.clear(); was.rim.set(this.rim); }
+    const was = this.painted || (this.painted = { rooms: new Map(), rim: new Float32Array(RIM), land: new Map() }), { rooms } = this.colony, now = this.clock || 0; if (this.staleDug || !this.paved) { was.rooms.clear(); was.rim.set(this.rim); }
     for (const [k, c] of rooms) {
       let p = was.rooms.get(k); const wide = Math.min(1, c.r / c.full); if (!p) { was.rooms.set(k, p = { dug: Float32Array.from(c.dug), k: c.k, wide, s: c.sides.map(s => s.k), r: c.r, at: now, gone: c.gone, sum: 0 }); this.touch('dugS', c.x, c.y, c.ex, c.ey, c.full * 1.2 + 14); this.touch('landS', c.x, c.y, c.ex, c.ey, c.full * 1.2 + 34); continue; }
       if (Math.abs(c.k - p.k) * c.len > 0.8 || (c.k >= 1) !== (p.k >= 1)) { const [ax, ay] = curve(c, 1 - p.k), [bx, by] = curve(c, 1 - c.k); this.touch('dugS', ax, ay, bx, by, c.k >= 1 || c.gone ? c.r * 1.3 + 24 : 26); p.sum += 2; p.k = c.k; }
@@ -148,28 +156,73 @@ Object.assign(Field.prototype, {
   frame(more) { const [l, t, r, b] = this.cam.land, { home, w, h } = this.cam, W = w / home.z / 2 * 1.06, H = h / home.z / 2 * 1.06, x = Math.min(l - more, home.x - W), y = Math.min(t - more, home.y - H); return { x, y, w: Math.max(r + more, home.x + W) - x, h: Math.max(b + more, home.y + H) - y }; },
   view(k = 1) { const { cam, w, h } = this, W = w / cam.z * k, H = h / cam.z * k; return { x: cam.x - W / 2, y: cam.y - H / 2, w: W, h: H }; },
   meet(a, b) { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y); return { x, y, w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x), h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y) }; },
-  // paints a sheet again if it has to be. All of the map if that is not too much, or else what is in view and some way round it.
-  renew(name, stale, every, clear, paint) {
-    const s = this[name] || (this[name] = { c: document.createElement('canvas'), at: -9, old: true, k: 0 }), { dpr, cam, clock } = this, k = cam.z * dpr, need = this.meet(this.view(), this.frame(150)), covers = s.R && need.x >= s.R.x - 0.5 && need.y >= s.R.y - 0.5 && need.x + need.w <= s.R.x + s.R.w + 0.5 && need.y + need.h <= s.R.y + s.R.h + 0.5, off = Math.abs(k / (s.k || 1) - 1);
-    if (s.old || !s.R || (stale && clock - s.at > every)) (this.spots_ || (this.spots_ = { landS: [], dugS: [] }))[name].length = 0;
-    if (!(s.old || !covers || off > 0.6 || (off > 1e-4 && clock - s.at > 0.12) || (stale && clock - s.at > Math.max(every, (s.took || 0) * 0.008)))) return off > 1e-4 ? false : this.mend(name, clear, paint); if (this.spots_) this.spots_[name].length = 0; const began = performance.now();
-    let R = this.frame(230); if (R.w * k > 4090 || R.h * k > 4090 || R.w * k * R.h * k > 9e6) { const v = this.view(1.5), [px, py] = cam.push; v.x -= clamp(px / cam.z * 0.12, -v.w * 0.14, v.w * 0.14); v.y -= clamp(py / cam.z * 0.12, -v.h * 0.14, v.h * 0.14); R = this.meet(v, R); if (!R.w || !R.h) R = this.view(1.1); }
-    const W = Math.max(1, Math.ceil(R.w * k)), H = Math.max(1, Math.ceil(R.h * k)); if (s.c.width !== W || s.c.height !== H) { s.c.width = W; s.c.height = H; } const x = s.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); if (clear) x.clearRect(0, 0, W, H); x.setTransform(k, 0, 0, k, -R.x * k, -R.y * k); paint(x, R); s.took = performance.now() - began; s.R = R; s.k = k; s.at = clock; s.old = false; return true;
+  // ---- tiles
+  // A set of tiles is one size of the map: k pixels to a unit, tile (0, 0) starting at the egg.
+  pave(k) { return { k, tiles: new Map() }; },
+  // the whole map in one small picture of each layer, for wherever there is no tile yet
+  coarse() { const R = this.frame(230), k = Math.pow(2, Math.floor(Math.min(0, Math.log2(1000 / Math.max(R.w, R.h))) * 2) / 2); if (!this.sketch || this.sketch.k !== k) { if (this.sketch) this.drop(this.sketch); this.sketch = this.pave(k); this.sketch.slow = 3; } return this.sketch; },
+  sheet(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, x: c.getContext('2d') }; },
+  // paints one layer of this part of the map. (ox, oy): what lies in the corner of the canvas
+  ink(layer, x, k, ox, oy, R) {
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); const X = Math.floor((R.x - ox) * k + 0.01), Y = Math.floor((R.y - oy) * k + 0.01), W = Math.ceil((R.x + R.w - ox) * k - 0.01) - X, H = Math.ceil((R.y + R.h - oy) * k - 0.01) - Y; x.beginPath(); x.rect(X, Y, W, H); x.clip(); if (layer === 'dugS') x.clearRect(X, Y, W, H);
+    x.setTransform(k, 0, 0, k, -ox * k, -oy * k); this.inkZ = k / this.dpr; const r = { x: ox + X / k, y: oy + Y / k, w: W / k, h: H / k }; layer === 'landS' ? this.landscape(x, r) : this.diggings(x, r); this.inkZ = 0; x.restore();
   },
-  // paints only the squares that were touched, a few times a second, and says where they are on screen
-  mend(name, clear, paint) {
-    const s = this[name], l = this.spots_ && this.spots_[name]; if (!l || !l.length || this.clock - (s.mended || 0) < (name === 'landS' ? 0.12 : 0.07)) return false; s.mended = this.clock; const out = []; let q = l.splice(0); for (let n = 0; n < q.length; n++) for (let m = n + 1; m < q.length; m++) if (q[n][0] < q[m][2] && q[m][0] < q[n][2] && q[n][1] < q[m][3] && q[m][1] < q[n][3]) { q[n] = [Math.min(q[n][0], q[m][0]), Math.min(q[n][1], q[m][1]), Math.max(q[n][2], q[m][2]), Math.max(q[n][3], q[m][3])]; q.splice(m, 1); m = n; }
-    const x = s.c.getContext('2d'), { R, k } = s; for (const [x0, y0, x1, y1] of q) { const X = Math.max(0, Math.floor((x0 - R.x) * k)), Y = Math.max(0, Math.floor((y0 - R.y) * k)), W = Math.min(s.c.width, Math.ceil((x1 - R.x) * k)) - X, H = Math.min(s.c.height, Math.ceil((y1 - R.y) * k)) - Y; if (W <= 0 || H <= 0) continue; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(X, Y, W, H); x.clip(); if (clear) x.clearRect(X, Y, W, H); x.setTransform(k, 0, 0, k, -R.x * k, -R.y * k); paint(x, { x: R.x + X / k, y: R.y + Y / k, w: W / k, h: H / k }); x.restore(); out.push(this.square(R.x + X / k, R.y + Y / k, R.x + (X + W) / k, R.y + (Y + H) / k)); } return out.length ? out : false;
+  // has anything been dug here, or does the border run through it?
+  empty(R) {
+    if (this.side) return false; const cx = R.x + R.w / 2, cy = R.y + R.h / 2, far = Math.hypot(R.w, R.h) / 2 + 40, d = Math.hypot(cx, cy); if (d < NEST + far + 40) return false; const e = this.extra; if (e.night > 0) return false; for (let i = 0; i < RIM; i++) { const a = i / RIM * TAU, r = this.rim[i] * REACH; if (Math.abs(Math.cos(a) * r - cx) < R.w / 2 + 60 && Math.abs(Math.sin(a) * r - cy) < R.h / 2 + 60) return false; }
+    for (const c of this.colony.rooms.values()) { if (Math.hypot(c.x - cx, c.y - cy) < c.full * 1.3 + far) return false; for (const T of [c, ...c.sides]) { const mx = T === c ? (c.x + c.ex) / 2 : (c.x + T.x) / 2, my = T === c ? (c.y + c.ey) / 2 : (c.y + T.y) / 2; if (Math.hypot(mx - cx, my - cy) < T.len * 0.6 + far) return false; } } return true;
+  },
+  // which tiles of a set lie in this part of the map
+  tiles_(k, R) { const s = TILE / k; return R.w > 0 && R.h > 0 ? [Math.floor(R.x / s + 1e-6), Math.floor(R.y / s + 1e-6), Math.ceil((R.x + R.w) / s - 1e-6) - 1, Math.ceil((R.y + R.h) / s - 1e-6) - 1] : [0, 0, -1, -1]; },
+  drop(set) { for (const t of set.tiles.values()) this.spare(t); set.tiles.clear(); },
+  spare(t) { for (const n of LAYERS) if (t[n]) { if ((this.spare_ || (this.spare_ = [])).length < 40) this.spare_.push(t[n]); else t[n].c.width = t[n].c.height = 0; t[n] = null; } },
+  // Paints a little: up to `most` pixels of whatever this set needs in this part of the map, nearest to the middle first. Says which tiles it touched, and whether anything is left.
+  work(set, R, most, done) {
+    const s = TILE / set.k, [ax, ay, bx, by] = this.tiles_(set.k, R), { cam, clock } = this, todo = []; for (let j = ay; j <= by; j++) for (let i = ax; i <= bx; i++) { const key = i + ',' + j; let t = set.tiles.get(key); if (!t) set.tiles.set(key, t = { i, j, landS: null, dugS: null, bare: false, whole: {}, again: {}, need: { landS: true, dugS: true }, at: { landS: -9, dugS: -9 } }); t.used = clock; for (const n of LAYERS) if (t.need[n]) todo.push([(!t.whole[n] ? 0 : 1) + Math.hypot((i + 0.5) * s - cam.x, (j + 0.5) * s - cam.y) / 1e5, t, n]); }
+    todo.sort((a, b) => a[0] - b[0]); let left = 0; for (const [, t, n] of todo) {
+      const need = t.need[n]; if (need !== true && t.whole[n] && clock - t.at[n] < (set.slow || (n === 'landS' ? 0.6 : 0.16))) continue; if (most <= 0) { left++; continue; } const box = { x: t.i * s, y: t.j * s, w: s, h: s }; if (n === 'dugS' && this.empty(box)) { t.need[n] = null; t.at[n] = clock; if (t.dugS) { this.spare_ = this.spare_ || []; this.spare_.push(t.dugS); t.dugS = null; done.push(t); } t.whole.dugS = false; t.bare = true; continue; }
+      let q = t[n], part = need === true ? box : this.meet({ x: need[0], y: need[1], w: need[2] - need[0], h: need[3] - need[1] }, box); if (!q) { q = t[n] = (this.spare_ && this.spare_.pop()) || this.sheet(TILE, TILE); part = box; t.whole[n] = false; } if (!part.w || !part.h) { t.need[n] = null; continue; }
+      const rows = Math.max(64, Math.floor(most / (part.w * set.k))) / set.k, rest = part.h - rows > 40 / set.k; if (rest) part = { x: part.x, y: part.y, w: part.w, h: rows }; this.ink(n, q.x, set.k, box.x, box.y, part); most -= 12000 + part.w * part.h * set.k * set.k; const bottom = need === true || !t.whole[n] ? box.y + s : Math.min(box.y + s, need[3]);
+      if (rest) { t.need[n] = [part.x, part.y + part.h, part.x + part.w, bottom]; left++; if (t.whole[n]) done.push(t); break; } t.need[n] = t.again[n] || null; t.again[n] = null; t.whole[n] = true; t.at[n] = clock; if (n === 'dugS') t.bare = false; done.push(t);
+    } return left;
+  },
+  ready(set, R) { const [ax, ay, bx, by] = this.tiles_(set.k, R); for (let j = ay; j <= by; j++) for (let i = ax; i <= bx; i++) { const t = set.tiles.get(i + ',' + j); if (!t || !t.whole.landS || (!t.whole.dugS && !t.bare)) return false; } return true; },
+  // spreads what has been touched over the tiles it lies in. old: what was there must not be seen again
+  spread_(old) {
+    const l = this.spots_, all = [this.paved, this.paving, this.sketch].filter(Boolean); if (old) for (const set of all) this.drop(set); for (const n of LAYERS) {
+      const stale = n === 'landS' ? this.staleLand : this.staleDug; if (stale) { for (const set of all) for (const t of set.tiles.values()) { t.need[n] = true; if (n === 'dugS') t.bare = false; } }
+      else if (l) for (const q of l[n]) { const R = { x: q[0], y: q[1], w: q[2] - q[0], h: q[3] - q[1] }, wider = a => a ? [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[2]), Math.max(a[3], q[3])] : q.slice(); for (const set of all) { const [ax, ay, bx, by] = this.tiles_(set.k, R); for (let j = ay; j <= by; j++) for (let i = ax; i <= bx; i++) { const t = set.tiles.get(i + ',' + j), was = t && t.need[n]; if (!t || was === true) continue; if (was && !t.whole[n]) { t.again[n] = wider(t.again[n]); continue; } t.need[n] = wider(was); if (n === 'dugS' && t.bare) { t.bare = false; t.need[n] = true; } } } }
+      if (l) l[n].length = 0; }
+    this.staleLand = this.staleDug = false;
   },
   // returns what has changed on screen: all of it, some squares, or nothing
-  lay(x, real) {
-    this.clock = (this.clock || 0) + real; const { cam, dpr } = this, seen = `${cam.x},${cam.y},${cam.z}`, shifted = seen !== this.seenFrom; this.seenFrom = seen;
-    const a = this.renew('landS', this.staleLand, 0.1, false, (x, R) => { this.staleLand = false; this.landscape(x, R); }), b = this.renew('dugS', this.staleDug, 0.06, true, (x, R) => { this.staleDug = false; this.diggings(x, R); });
-    const ways = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : []), ...this.strayed()].filter(q => q[2] > 0 && q[3] > 0), all = a === true || b === true || shifted || this.wipe || this.relay; if (!all && !ways.length) return null; this.relay = !!this.wipe;
-    const put = s => { const [px, py] = cam.see(s.R.x, s.R.y), k = cam.z * dpr / s.k; if (Math.abs(k - 1) < 1e-4) x.setTransform(1, 0, 0, 1, Math.round(px * dpr), Math.round(py * dpr)); else x.setTransform(k, 0, 0, k, px * dpr, py * dpr); x.drawImage(s.c, 0, 0); };
+  // also: squares of the screen where something stood that is not part of the ground
+  lay(x, real, also) {
+    this.clock = (this.clock || 0) + real; const { cam, dpr, clock } = this, seen = `${cam.x},${cam.y},${cam.z}`, moved = seen !== this.seenFrom; this.seenFrom = seen; if (moved) this.movedAt = clock; const ground = this.ground + (this.side ? ' side' : ''); if (ground !== this.inked) { this.inked = ground; this.staleLand = this.staleDug = this.oldGround = true; } if (this.staleLand || this.staleDug || this.oldGround || (this.spots_ && (this.spots_.landS.length || this.spots_.dugS.length))) this.spread_(this.oldGround); this.oldGround = false;
+    // the size to paint for is the one the view is on its way to, once that has stopped changing
+    const to = (cam.resting ? cam.home.z : cam.zTo) * dpr, off = (a, b) => Math.abs(Math.log(a / b)), now = cam.z * dpr; if (off(to, this.aimK || 1) > 1e-5) { this.aimK = to; this.aimAt = clock; } const calm = clock - this.aimAt > 0.09;
+    let set = this.paved || (this.paved = this.pave(to)), next = this.paving; if (off(set.k, to) > 1e-5 && ![...set.tiles.values()].some(t => t.whole.landS)) { this.drop(set); set = this.paved = this.pave(to); } if (off(set.k, to) < 1e-5) { if (next) { this.drop(next); next = this.paving = null; } } else if ((calm || off(set.k, now) > 0.75) && (!next || off(next.k, to) > (calm ? 1e-5 : 0.75))) { if (next) this.drop(next); next = this.paving = this.pave(to); }
+    const land = this.frame(150), view = this.meet(this.view(), land), pin = cam.pin, tx = cam.resting ? cam.home.x : pin ? pin.wx - (pin.sx - this.w / 2) * dpr / to : cam.x, ty = cam.resting ? cam.home.y : pin ? pin.wy - (pin.sy - this.h / 2) * dpr / to : cam.y, there = next ? this.meet({ x: tx - this.w * dpr / to / 2, y: ty - this.h * dpr / to / 2, w: this.w * dpr / to, h: this.h * dpr / to }, land) : null, done = []; // how much may be painted in one frame: less as soon as one comes late, more again while they keep up
+    this.usual = this.usual ? this.usual + (Math.min(real, this.usual * 1.15, 0.034) - this.usual) * 0.04 : 0.0167; if (this.busy) this.brush = clamp(this.brush * (real > this.usual * 1.55 ? 0.6 : 1.05), 70000, 230000); if (!this.brush) { this.brush = 130000; this.haste = true; } const most = this.haste ? 1.5e6 : this.brush, sketch = this.coarse(), aside = [];
+    if (!this.haste && !this.ready(sketch, view)) { this.work(sketch, view, Math.min(most, 130000), []); this.relay = this.busy = true; } // something to show everywhere comes first
+    else if (next) { if (!this.work(next, there, most, []) && this.ready(next, view)) { this.drop(set); set = this.paved = next; this.paving = null; this.relay = true; } else if (this.brush > 160000 && off(set.k, now) < 0.75) this.work(set, view, 40000, done); this.busy = true; }
+    else if (this.busy = false, this.work(set, view, most, done) || done.length) this.busy = true;
+    else if (this.haste = false, this.work(sketch, this.frame(230), Math.min(most, 60000), aside) || aside.length) this.busy = true;
+    else if (clock - (this.edged || 0) > (moved ? 0.03 : 0.1)) { // with nothing left to do in view, a tile or so round it, the way it is going
+      this.edged = clock; const m = TILE / set.k * 0.8, [px, py] = cam.push; this.work(set, this.meet({ x: view.x - m + Math.min(0, -px / cam.z * 0.2), y: view.y - m + Math.min(0, -py / cam.z * 0.2), w: view.w + 2 * m + Math.abs(px / cam.z * 0.2), h: view.h + 2 * m + Math.abs(py / cam.z * 0.2) }, land), Math.min(most, 130000), []); this.busy = true; }
+    // tiles nobody has looked at for a while make room, and what is left over is given back
+    if (clock - (this.swept || 0) > 1) { this.swept = clock; const keep = next ? 0 : Math.max(20, 1.6 * Math.ceil(this.w * dpr / TILE + 1) * Math.ceil(this.h * dpr / TILE + 1)); const [l, m, r, b] = this.tiles_(set.k, view); if (set.tiles.size > keep) for (const [key, t] of [...set.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, set.tiles.size - keep)) if (t.used < clock - 0.5 && (t.i < l || t.j < m || t.i > r || t.j > b)) { this.spare(t); set.tiles.delete(key); } if (!next && this.spare_) for (const q of this.spare_.splice(12)) q.c.width = q.c.height = 0; }
+    const s = TILE / set.k, all = moved || this.wipe || this.relay, ways = all ? [] : [...also, ...done.map(t => this.square(t.i * s, t.j * s, (t.i + 1) * s, (t.j + 1) * s)), ...this.strayed()].filter(q => q[2] > 0 && q[3] > 0); if (all) this.strayed(); if (!all && !ways.length) return null; this.relay = !!this.wipe;
+    // every tile starts and ends on a whole pixel, so that no seam shows between them
+    const g = now / set.k, still = Math.abs(g - 1) < 1e-4, ox = this.w * dpr / 2 - cam.x * now, oy = this.h * dpr / 2 - cam.y * now, at = (o, i) => still ? Math.round(o) + i * TILE : Math.round(o + i * TILE * g), [ax, ay, bx, by] = this.tiles_(set.k, view);
+    const put = n => { x.setTransform(1, 0, 0, 1, 0, 0); for (let j = ay; j <= by; j++) for (let i = ax; i <= bx; i++) { const t = set.tiles.get(i + ',' + j), X = at(ox, i), Y = at(oy, j), W = at(ox, i + 1) - X, H = at(oy, j + 1) - Y; if (!all && !ways.some(q => q[0] < X + W && q[1] < Y + H && q[0] + q[2] > X && q[1] + q[3] > Y)) continue; if (t && t.whole[n]) still ? x.drawImage(t[n].c, X, Y) : x.drawImage(t[n].c, 0, 0, TILE, TILE, X, Y, W, H); else if (!(t && t.bare && n === 'dugS')) this.guess(x, n, sketch, { x: i * s, y: j * s, w: s, h: s }, X, Y, W, H); } };
     x.globalAlpha = 1; x.save(); if (!all) { x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); for (const q of ways) x.rect(...q); x.clip(); }
     if (this.wipe && this.before) { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.before, 0, 0); this.base(x); const k = this.wipe.t, far = Math.hypot(this.w, this.h) / cam.z * 0.5 + Math.hypot(cam.x, cam.y); x.save(); x.beginPath(); x.arc(0, 0, k * k * (3 - 2 * k) * far * 1.05, 0, TAU); x.clip(); } else this.before = null;
-    if (all) { x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = this.side ? this.colour() : tint(this.earth(), -0.13); x.fillRect(0, 0, x.canvas.width, x.canvas.height); } put(this.landS); this.base(x); this.trodden(x); put(this.dugS); if (this.wipe && this.before) x.restore(); x.restore(); return all ? [[0, 0, this.cv.width, this.cv.height]] : ways;
+    if (all) { x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = this.side ? this.colour() : this.earth(); x.fillRect(0, 0, x.canvas.width, x.canvas.height); } put('landS'); this.base(x); this.trodden(x); put('dugS'); if (this.wipe && this.before) x.restore(); x.restore(); return all ? [[0, 0, this.cv.width, this.cv.height]] : ways;
+  },
+  // what is not painted yet is shown roughly for the moment, from the small picture of the whole map
+  guess(x, n, set, R, X, Y, W, H) {
+    const s = TILE / set.k, [ax, ay, bx, by] = this.tiles_(set.k, R), px = v => Math.round(X + (v - R.x) / R.w * W), py = v => Math.round(Y + (v - R.y) / R.h * H); for (let j = ay; j <= by; j++) for (let i = ax; i <= bx; i++) { const t = set.tiles.get(i + ',' + j); if (!t || !t.whole[n]) continue; const q = this.meet(R, { x: i * s, y: j * s, w: s, h: s }), l = px(q.x), m = py(q.y), w = px(q.x + q.w) - l, h = py(q.y + q.h) - m; if (w > 0 && h > 0) x.drawImage(t[n].c, (q.x - i * s) * set.k, (q.y - j * s) * set.k, q.w * set.k, q.h * set.k, l, m, w, h); }
   },
   // the ways out to food, and after prey: worn into the ground, not dug
   trodden(x) {

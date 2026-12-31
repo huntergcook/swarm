@@ -31,7 +31,7 @@ const VERB = { chain: 'New in your swarm', army: 'New in your army' };
 class App {
   constructor(engine) {
     const { inj } = engine; this.engine = engine; this.inj = inj; this.g = inj.get('game'); this.cmd = inj.get('commands'); this.opt = inj.get('options'); this.root = inj.get('$rootScope');
-    this.D = window.Decimal; this.short = inj.get('$filter')('bignum'); this.R = new Rules(inj, this.D);
+    this.D = window.Decimal; this.short = inj.get('$filter')('bignum'); this.R = engine.rules || new Rules(inj, this.D);
     this.tab = 'meat'; this.amount = this.pref(); this.open = null; this.older = false; this.rows = new Map(); this.eggs = new Map(); this.wait = {}; this.last = performance.now(); this.stage = null; this.known = null; this.replay = null;
     this.build(); this.root.$on('command', (e, c) => this.onCommand(c)); this.root.$on('save:failed', () => this.toast('This browser refused to save. Copy your save from the menu.', null, 9000));
   }
@@ -157,9 +157,14 @@ class App {
   }
   // the engine moves on, and the rules with it
   beat() {
-    const g = this.g; try { g.tick(); } catch (e) { }
+    const g = this.g; try { g.tick(); } catch (e) { } this.returned();
     if (this._units !== g._units) { this._units = g._units; for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.wait = {}; }
     const now = performance.now(); this.R.tick(Math.min(10, (now - this.last) / 1000)); if (now - this.last > 288e5) this.R.st.rest = 1; this.last = now; this.R.grow(); this.R.scout(); if (this.stage > 0) this.R.P.pass(); if (!this.replay && !this.dialog.open && !this.isOpen && this.stage > 0) this.woke(this.R.notice());
+  }
+  // back after a while without the page having been closed: that counts just the same
+  returned() {
+    const R = this.R, now = this.g.now.getTime(), was = R.here || now; R.here = now; if (now - was < 6e4 && now - this.g.session.state.date.reified.getTime() < 36e5) return; let away = null; try { away = R.catchUp(was); } catch (e) { console.warn('catching up', e); }
+    if (away && !this.replay && !this.isOpen && !this.dialog.open && this.stage !== null) { this.engine.away = away; this.away(); }
   }
   reckon() { this._easy = this.R.easyUpgrades(); this._best = this.R.bestSoldier(); this._stale = 3; }
   // While you just watch, the page keeps up a little at a time, so that no single frame has to wait for all of it
@@ -360,7 +365,7 @@ class App {
       case 'cocooning': return 'Keep larvae safe from spending';
       case 'nexus1': return 'Unlocks energy and spells';
       case 'larvarush': case 'territoryrush': case 'meatrush': return `+${this.num(out(0).plus(out(1)))} ${TAB_NAME[p.effect[0].unit.name]} at once`;
-      case 'clonelarvae': return `+${this.num(out(0))} larvae at once`;
+      case 'clonelarvae': { const e = p.effect[0], full = e.cap() && e.bank().greaterThan(e.cap()); return full ? `+${this.num(out(0))} larvae, as many as one cast can copy` : `Doubles your larvae: +${this.num(out(0))}`; }
       case 'swarmwarp': return `Skip ahead ${this.soon(+out(0))}`;
       case 'clonearmy': return 'Copy your whole army';
     }
@@ -497,7 +502,7 @@ class App {
       has.length > 0 && [h('h3', { text: 'Adaptations' }), h('div', { class: 'list' }, has.map(k => h('div', {}, h('b', { text: TRAITS[k].n + (st.traits[k] > 1 ? ` ×${st.traits[k]}` : '') }), h('span', { text: TRAITS[k].t }))))],
       h('h3', { text: 'Numbers' }), pick(() => opt.notation(), v => opt.notation(v), [['standard-decimal', '1.23M'], ['scientific-e', '1.23e6']]), h('h3', { text: 'Rates' }), pick(() => opt.velocityUnit().name, v => opt.velocityUnit(v), [['sec', 'Second'], ['min', 'Minute'], ['hr', 'Hour'], ['day', 'Day']]),
       h('p', { style: 'margin-top:18px', text: `${Math.round(this.field.dust.drawn + this.field.bugs.length).toLocaleString('en')} bugs on screen${this.field.fps ? ` at ${Math.round(this.field.fps)} frames a second` : ''}` }), h('h3', { text: 'Your save' }), this.cloud.base && !this.cloud.shelf ? h('p', { text: 'You can also move a swarm by hand: copy the save here and load it somewhere else.' }) : this.cloud.page(), h('div', { style: 'height:12px' }), box,
-      h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Copy my save', onclick: async () => { g.save(); const t = g.session.exportSave(); try { await navigator.clipboard.writeText(t); say(note, 'Copied.'); } catch (e) { box.value = t; box.select(); say(note, 'Your browser blocked copying, so the save is in the box, selected.'); } } }), h('button', { class: 'plain', text: 'Load this save', onclick: () => { try { g.importSave(box.value.trim(), false); this.inj.get('backfill').run(g); this.quiet = true; this.sample(); say(note, 'Loaded.'); } catch (e) { say(note, 'That is not a save this game can read. Nothing was changed.'); } } })), note,
+      h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Copy my save', onclick: async () => { g.save(); const t = g.session.exportSave(); try { await navigator.clipboard.writeText(t); say(note, 'Copied.'); } catch (e) { box.value = t; box.select(); say(note, 'Your browser blocked copying, so the save is in the box, selected.'); } } }), h('button', { class: 'plain', text: 'Load this save', onclick: () => { try { g.importSave(box.value.trim(), false); this.inj.get('backfill').run(g); this.R.catchUp(); this.quiet = true; this.sample(); say(note, 'Loaded.'); } catch (e) { say(note, 'That is not a save this game can read. Nothing was changed.'); } } })), note,
       won.length > 0 && [h('h3', { text: `Achievements: ${g.achievementPoints()} of ${g.achievementPointsPossible} points` }), h('div', { class: 'list' }, won.map(a => h('div', {}, h('b', { text: cap1(a.type.label) }), h('span', { text: a.description() }))))],
       h('h3', { text: 'Start over' }), h('p', { text: 'Erases your swarm and every world. It cannot be undone.' }), h('div', { class: 'acts', style: 'margin-top:8px' }, word, wipe),
       h('p', { style: 'margin-top:24px' }, 'A fork of Swarm Simulator by Evan Rosson, under GPL-3.0. ', h('a', { href: 'https://github.com/huntergcook/swarm', target: '_blank', rel: 'noopener', style: 'color:inherit', text: 'Source code' })));
@@ -517,8 +522,9 @@ class App {
 
   run() {
     if (this.R.st.traits && this.stage === null && this.owned('queen')) this.R.P.pass(); if (keep('sound') === '1') addEventListener('pointerdown', () => this.sound(true), { once: true }); document.addEventListener('visibilitychange', () => { if (this.hum) this.hum.hush(document.hidden); if (document.hidden) this.field.remember(); }); addEventListener('pagehide', () => this.field.remember()); this.cloud = new Cloud(this); this.R.onTouch = () => this.cloud.touch(); document.addEventListener('click', () => { this.R.clicked = performance.now(); }, true); this.cloud.start();
-    this.away(); this.sample(); this.size(); setInterval(() => { if (!document.hidden && (this.isOpen || this.dialog.open || performance.now() - prev > 400)) this.sample(); }, 250); let prev = performance.now(), n = 0;
-    const frame = (t) => { requestAnimationFrame(frame); const dt = Math.min(0.1, (t - prev) / 1000); prev = t; if (this.isOpen && innerWidth < 800) return; let worked = false; if (this.replay) { if (++n % 2 === 0) this.scene(this._easy || []); }
+    this.away(); this.sample(); this.size(); setInterval(() => { if (!document.hidden && (this.isOpen || this.dialog.open || performance.now() - prev > 400)) this.sample(); }, 250); let prev = performance.now(), n = 0, seen = prev, turn = 0; const gaps = [];
+    // a screen that shows well over a hundred pictures a second gets every second one or so while the view stands still. Crawling looks the same that way, for half the work.
+    const frame = (t) => { requestAnimationFrame(frame); gaps.push(t - seen); seen = t; if (gaps.length > 80) { this.field.beat = gaps.sort((a, b) => a - b)[24]; gaps.length = 0; } if (++turn < (this.field.calmView() ? Math.floor(16.7 / Math.max(2, this.field.beat || 16.7) + 0.15) : 1)) return; turn = 0; const dt = Math.min(0.1, (t - prev) / 1000); prev = t; if (this.isOpen && innerWidth < 800) return; let worked = false; if (this.replay) { if (++n % 2 === 0) this.scene(this._easy || []); }
       else if ((n += dt) > 0.06) { n = 0; if (!this.isOpen && !this.dialog.open) { this.pulse(); worked = true; } else try { this.g.tick(); } catch (e) { } say(this.meatB, this.num(this.unit('meat').count())); }
       this.field.step(dt); if (worked) this.field.interrupted = true; }; requestAnimationFrame(frame);
   }

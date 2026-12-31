@@ -448,15 +448,20 @@ function drawBug(x, name, walk, ink, pale, px = 99) {
   for (const [ex, ey, r] of b.eyes || []) p.eye(ex, ey, r); (b.big || []).forEach(([ex, ey, r], i) => p.orb(ex, ey, r, i && !(b.o || {}).all ? {} : b.o)); p.ink(); if (fit < 1) x.restore();
 }
 
-// Baked frames: name, size in pixels, eight steps of a walk
+// Baked frames: name, size in pixels, eight steps of a walk side by side in one picture
 const Bake = {
-  store: new Map(), held: 0,
+  store: new Map(), held: 0, turns: 1, going: false, now: 0,
   forget() { this.store.clear(); this.held = 0; },
-  // halo is an outline in the colour of the ground, so a bug stands out from the crowd under it
-  get(name, px, dpr, ink, pale, halo) {
-    const key = `${name}|${px}|${dpr}|${ink}|${halo || ''}`; let f = this.store.get(key); if (f) return f; if (this.held > 1.8e7) { this.store.clear(); this.held = 0; }
-    const box = Math.ceil(px * 1.7 * dpr), steps = STOCK[name] && name === '@meat' ? 1 : 8, blank = () => { const c = document.createElement('canvas'); c.width = c.height = box; return c; }, one = i => { const c = blank(), x = c.getContext('2d'); x.translate(box / 2, box / 2); x.scale(px * dpr, px * dpr); drawBug(x, name, i / 8 * TAU, ink, pale, px * dpr); return c; };
-    const made = Array.from({ length: steps }, (_, i) => { const c = one(i); if (!halo) return c; const flat = blank(), y = flat.getContext('2d'); y.drawImage(c, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = halo; y.fillRect(0, 0, box, box); const out = blank(), x = out.getContext('2d'), e = Math.min(0.05, 2 / px) * px * dpr; for (let k = 0; k < 8; k++) x.drawImage(flat, Math.cos(k * 0.785) * e, Math.sin(k * 0.785) * e); x.drawImage(c, 0, 0); return out; });
-    f = Array.from({ length: 8 }, (_, i) => made[i % steps]); f.box = px * 1.7; this.held += box * box * steps; this.store.set(key, f); return f;
+  // Once a frame. Pictures at a new size are made one at a time, and while the view is still zooming only where the ones there are would look coarse.
+  turn(going) { this.turns = 1; this.going = going; this.now++; },
+  // halo is an outline in the colour of the ground, so a bug stands out from the crowd under it. The answer may be the picture made for another size: its own is f.px.
+  get(name, px, dpr, ink, pale, halo = '') {
+    const key = `${name}|${dpr}|${ink}`; let all = this.store.get(key); if (!all) this.store.set(key, all = new Map()); const own = px + halo, had = all.get(own); if (had) { had.used = this.now; return had; }
+    let near = null, off = 9; for (const f of all.values()) { const d = Math.abs(Math.log2(f.px / px)) + (f.px < px ? 0.4 : 0) + (f.halo === halo ? 0 : 0.2); if (d < off) { off = d; near = f; } } if (near && (this.turns <= 0 || (this.going && near.px * 2 >= px))) { near.used = this.now; return near; } this.turns--;
+    if (this.held > 1.8e7) { const old = []; for (const m of this.store.values()) for (const [k, f] of m) old.push([f.used, m, k, f]); old.sort((a, b) => a[0] - b[0]); for (const [, m, k, f] of old) { if (this.held < 1.1e7) break; m.delete(k); this.held -= f.c.width * f.c.height; f.c.width = f.c.height = 0; } }
+    const box = Math.ceil(px * 1.7 * dpr), steps = name === '@meat' ? 1 : 8, sheet = () => { const c = document.createElement('canvas'); c.width = box * steps; c.height = box; return c; }; let c = sheet(); const x = c.getContext('2d');
+    for (let i = 0; i < steps; i++) { x.save(); x.beginPath(); x.rect(i * box, 0, box, box); x.clip(); x.translate((i + 0.5) * box, box / 2); x.scale(px * dpr, px * dpr); drawBug(x, name, i / 8 * TAU, ink, pale, px * dpr); x.restore(); }
+    if (halo) { const flat = sheet(), y = flat.getContext('2d'); y.drawImage(c, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = halo; y.fillRect(0, 0, flat.width, box); const out = sheet(), o = out.getContext('2d'), e = Math.min(0.05, 2 / px) * px * dpr; for (let k = 0; k < 8; k++) o.drawImage(flat, Math.cos(k * 0.785) * e, Math.sin(k * 0.785) * e); o.drawImage(c, 0, 0); c.width = c.height = flat.width = flat.height = 0; c = out; }
+    const size = px * 1.7, f = { c, px, halo, used: this.now, put: (to, step) => to.drawImage(c, (step % steps) * box, 0, box, box, -size / 2, -size / 2, size, size) }; this.held += box * box * steps; all.set(own, f); return f;
   },
 };
