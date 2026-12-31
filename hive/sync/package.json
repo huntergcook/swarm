@@ -1,0 +1,8 @@
+{
+  "name": "swarm-sync",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0",
+  "scripts": { "setup": "node setup.mjs", "test": "node --test worker.test.mjs" },
+  "devDependencies": { "miniflare": "^4.0.0" }
+}

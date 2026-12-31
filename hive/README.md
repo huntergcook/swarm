@@ -50,6 +50,16 @@ Everything below opens by itself, never two within five hours, and can be switch
 | **Checking in** | Goals, smarter automation, daily snapshots, one save across devices when opened in Claude |
 | **Look and sound** | Night, ground for every world, growth rings, a side view, following one insect, patterns, a low hum |
 
+## Signing in
+
+In Claude, the save follows your Claude account. On the game's own page it can follow a GitHub sign-in. A static page cannot finish a GitHub sign-in by itself, so `sync/worker.js`, a small Cloudflare Worker, does that part and keeps one save per person.
+
+- It asks GitHub for no permissions, and drops GitHub's token as soon as it knows who you are.
+- The page holds a session that can only read and write that one save.
+- A device only writes on top of the save it last saw, so newer play is never written over (`src/cloud.js`).
+
+To set it up, run `node sync/setup.mjs` in `hive/`. It needs a free Cloudflare account and a GitHub OAuth app, and tells you what to put in each field. Without it the page works as before and does not offer signing in.
+
 ## Run it
 
 ```sh

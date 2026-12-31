@@ -68,8 +68,8 @@ class App {
     if (did.size) { const all = this.byWeight([...did].map(n => this.g.upgrade(n))), big = all.filter(u => CHAIN.includes(u.unit.name)), l = [...big, ...all.filter(u => !big.includes(u))].map(({ name: n, type: { label: t } }) => { return n === 'hatchery' ? 'hatcheries' : n === 'expansion' ? 'expansions' : t; }); this.dialog.close(); this.mutate([...did]); this.toast(`Evolved: ${this.and(l.length > 3 ? [...l.slice(0, 2), `${l.length - 2} more`] : l)}`, ['Undo', () => this.undo()], 7000); }
   }
   canUndo() { const u = this.cmd._undo; return !!u && !u.isRedo && !!u.date && this.g.now.getTime() - u.date.getTime() < 30000; }
-  undo() { if (this.canUndo()) { this.quiet = 'undo'; this.do(() => this.cmd.undo()); this.toast('Undone'); } }
-  onCommand(c) { if (c.unitname) { if (!c.quiet) this.field.born(c.unitname, +(c.twinnum || c.num || 1)); } else if (c.upgradename) this.mutate([c.upgradename]); }
+  undo() { if (this.canUndo()) { this.quiet = 'undo'; this.do(() => this.cmd.undo()); this.R.touch(); this.toast('Undone'); } }
+  onCommand(c) { this.R.touch(); if (c.unitname) { if (!c.quiet) this.field.born(c.unitname, +(c.twinnum || c.num || 1)); } else if (c.upgradename) this.mutate([c.upgradename]); }
   mutate(list) { const names = list.map(n => this.g.upgrade(n)).filter(Boolean).map(p => p.unit.name); this.field.mutate(names.some(n => CHAIN.includes(n) || ARMY.includes(n)) ? names : CHAIN.concat(ARMY)); }
 
   // ---- the page
@@ -145,7 +145,9 @@ class App {
   toggle(key) { this.open = this.open === key ? null : key; this.sample(); }
 
   // ---- reading the engine
-  sample() {
+  // what happens by itself never counts as having played here
+  sample() { const was = this.R.passing; this.R.passing = true; try { this.look_(); } finally { this.R.passing = was; } }
+  look_() {
     const g = this.g; try { g.tick(); } catch (e) { }
     if (this._units !== g._units) { this._units = g._units; for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.wait = {}; }
     const now = performance.now(); this.R.tick(Math.min(10, (now - this.last) / 1000)); if (now - this.last > 288e5) this.R.st.rest = 1; this.last = now; this.R.grow(); this.R.scout(); if (this.stage > 0) this.R.P.pass(); if (!this.replay && !this.dialog.open && !this.isOpen && this.stage > 0) this.woke(this.R.notice());
@@ -457,14 +459,14 @@ class App {
     const auto = h('input', { type: 'checkbox', onchange: () => R.setAuto(auto.checked) }); auto.checked = !!st.auto;
     const word = h('input', { type: 'text', placeholder: 'Type start over', 'aria-label': 'Type start over to unlock', autocomplete: 'off', oninput: () => { wipe.disabled = word.value.trim().toLowerCase() !== 'start over'; } }), wipe = h('button', { class: 'plain', text: 'Erase everything', disabled: true, onclick: () => { g.session._setItem = () => { }; this.inj.get('storage').removeItem(g.session.id); location.reload(); } });
     const has = Object.keys(st.traits).filter(k => TRAITS[k]), won = g.achievementsSorted().filter(a => a.isEarned());
-    this.sheet('Menu', h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Undo last action', disabled: !this.canUndo(), onclick: () => { this.dialog.close(); this.undo(); } })), h('label', { class: 'check' }, auto, 'Buy upgrades automatically'),
+    this.sheet('Menu', this.cloud.base && !this.cloud.shelf && [h('h3', { text: 'Play on every device' }), this.cloud.page()], h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Undo last action', disabled: !this.canUndo(), onclick: () => { this.dialog.close(); this.undo(); } })), h('label', { class: 'check' }, auto, 'Buy upgrades automatically'),
       R.P.has('auto') && [h('h3', { text: 'Automatic hatching' }), h('p', { text: 'How much of what you can afford it may use, and how many larvae it leaves alone.' }), pick(() => R.p.share, v => R.change(() => { R.p.share = v; }), [[0.2, 'A fifth'], [0.5, 'Half'], [1, 'All']]), h('div', { style: 'height:8px' }), pick(() => R.p.keep, v => R.change(() => { R.p.keep = v; }), [[0, 'Keep none'], [100, '100'], [1e4, '10,000'], [1e6, '1M'], [1e9, '1B']])],
       h('h3', { text: 'View' }), h('div', { class: 'acts' }, R.P.has('side') && h('button', { class: 'plain', text: this.field.side ? 'Seen from above' : 'Seen from the side', onclick: () => { this.dialog.close(); this.drawer(false); this.turnSide(!this.field.side); } }), R.P.has('still') && h('button', { class: 'plain', text: 'Just watch', onclick: () => this.still(true) }), R.P.has('sound') && h('button', { class: 'plain', text: this.hum && this.hum.on ? 'Turn sound off' : 'Turn sound on', onclick: e => { this.sound(!(this.hum && this.hum.on)); e.target.textContent = this.hum.on ? 'Turn sound off' : 'Turn sound on'; } })),
       h('h3', { text: 'Parts of the game' }), h('p', { text: 'See every new part, and switch off any you do not like.' }), h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Show the parts', onclick: () => this.partsSheet() })),
       st.world && [h('h3', { text: st.world.name }), h('p', { text: [GOOD[st.world.good], BAD[st.world.bad], DARES.find(d => d.id === st.world.dare)].filter(Boolean).map(w => w.t).join('. ') + '.' })],
       has.length > 0 && [h('h3', { text: 'Adaptations' }), h('div', { class: 'list' }, has.map(k => h('div', {}, h('b', { text: TRAITS[k].n + (st.traits[k] > 1 ? ` ×${st.traits[k]}` : '') }), h('span', { text: TRAITS[k].t }))))],
       h('h3', { text: 'Numbers' }), pick(() => opt.notation(), v => opt.notation(v), [['standard-decimal', '1.23M'], ['scientific-e', '1.23e6']]), h('h3', { text: 'Rates' }), pick(() => opt.velocityUnit().name, v => opt.velocityUnit(v), [['sec', 'Second'], ['min', 'Minute'], ['hr', 'Hour'], ['day', 'Day']]),
-      h('p', { style: 'margin-top:18px', text: `${Math.round(this.field.dust.drawn + this.field.bugs.length).toLocaleString('en')} bugs on screen${this.field.fps ? ` at ${Math.round(this.field.fps)} frames a second` : ''}` }), h('h3', { text: 'Your save' }), h('p', { text: this.linked ? 'Saved in this browser, and with your Claude account, so it follows you to any device you are signed in on.' : 'Saved in this browser. Copy it somewhere safe now and then.' }), box,
+      h('p', { style: 'margin-top:18px', text: `${Math.round(this.field.dust.drawn + this.field.bugs.length).toLocaleString('en')} bugs on screen${this.field.fps ? ` at ${Math.round(this.field.fps)} frames a second` : ''}` }), h('h3', { text: 'Your save' }), this.cloud.base && !this.cloud.shelf ? h('p', { text: 'You can also move a swarm by hand: copy the save here and load it somewhere else.' }) : this.cloud.page(), h('div', { style: 'height:12px' }), box,
       h('div', { class: 'acts' }, h('button', { class: 'plain', text: 'Copy my save', onclick: async () => { g.save(); const t = g.session.exportSave(); try { await navigator.clipboard.writeText(t); say(note, 'Copied.'); } catch (e) { box.value = t; box.select(); say(note, 'Your browser blocked copying, so the save is in the box, selected.'); } } }), h('button', { class: 'plain', text: 'Load this save', onclick: () => { try { g.importSave(box.value.trim(), false); this.inj.get('backfill').run(g); this.quiet = true; this.sample(); say(note, 'Loaded.'); } catch (e) { say(note, 'That is not a save this game can read. Nothing was changed.'); } } })), note,
       won.length > 0 && [h('h3', { text: `Achievements: ${g.achievementPoints()} of ${g.achievementPointsPossible} points` }), h('div', { class: 'list' }, won.map(a => h('div', {}, h('b', { text: cap1(a.type.label) }), h('span', { text: a.description() }))))],
       h('h3', { text: 'Start over' }), h('p', { text: 'Erases your swarm and every world. It cannot be undone.' }), h('div', { class: 'acts', style: 'margin-top:8px' }, word, wipe),
@@ -484,7 +486,7 @@ class App {
   }
 
   run() {
-    if (this.R.st.traits && this.stage === null && this.owned('queen')) this.R.P.pass(); if (keep('sound') === '1') addEventListener('pointerdown', () => this.sound(true), { once: true }); document.addEventListener('visibilitychange', () => { if (this.hum) this.hum.hush(document.hidden); }); this.link();
+    if (this.R.st.traits && this.stage === null && this.owned('queen')) this.R.P.pass(); if (keep('sound') === '1') addEventListener('pointerdown', () => this.sound(true), { once: true }); document.addEventListener('visibilitychange', () => { if (this.hum) this.hum.hush(document.hidden); }); this.cloud = new Cloud(this); this.R.onTouch = () => this.cloud.touch(); document.addEventListener('click', () => { this.R.clicked = performance.now(); }, true); this.cloud.start();
     this.away(); this.sample(); this.size(); setInterval(() => { if (!document.hidden) this.sample(); }, 250); let prev = performance.now(), n = 0;
     const frame = (t) => { requestAnimationFrame(frame); const dt = Math.min(0.1, (t - prev) / 1000); prev = t; if (this.isOpen && innerWidth < 800) return; if (++n % (this.replay ? 2 : 6) === 0) { if (this.replay) this.scene(this._easy || []); else { try { this.g.tick(); } catch (e) { } say(this.meatB, this.num(this.unit('meat').count())); } } this.field.step(dt); }; requestAnimationFrame(frame);
   }

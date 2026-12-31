@@ -124,18 +124,4 @@ Object.assign(App.prototype, {
     const P = this.R.P, row = id => { const p = PARTS[id], open = !!P.s.open[id], on = h('input', { type: 'checkbox', 'aria-label': p.n, onchange: () => { if (!P.s.open[id]) P.unlock(id); P.turn(id, on.checked); this.wait = {}; this.sample(); draw(); } }); on.checked = P.has(id); return h('label', { class: 'switch' + (open ? '' : ' later') }, h('span', {}, h('b', { text: p.n }), h('span', { text: open || p.quiet ? p.t : 'Opens by itself later. Switch it on to have it now.' })), on); };
     const box = h('div'), draw = () => box.replaceChildren(...Object.keys(PARTS).filter(k => k !== 'end').map(row)); this.sheet('Parts', h('p', { text: 'New parts open by themselves, one at a time and hours apart. Switch off any you do not like, or switch one on early.' }), box); draw();
   },
-
-  // ---- one swarm on every device you are signed in on
-  async link() {
-    let db = null, user = null; try { if (!window.claude || !window.claude.use) return; [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); } catch (e) { return; } if (!db || !user) return;
-    let id; try { id = await user.id(); } catch (e) { return; } if (!id) return; const doc = db.doc(`data/users/${id}/swarm`), me = keep('device') || Math.random().toString(36).slice(2, 10); keep('device', me); let seen = +keep('synced') || 0, busy = false, last = '';
-    const up = async () => { if (busy || this.linkHold) return; const save = this.g.session.exportSave(); if (save === last) return; busy = true; const at = Date.now(); try { await doc.set({ save, at, device: me, far: Math.round(this.R.far()) }); last = save; seen = at; keep('synced', String(at)); this.linked = at; } catch (e) { this.linkFailed = true; } busy = false; };
-    const take = (d) => { try { this.g.importSave(d.save, false); this.inj.get('backfill').run(this.g); this.quiet = true; this.wait = {}; seen = d.at; keep('synced', String(d.at)); this.linked = d.at; this.sample(); this.toast('Picked up where you left off on your other device', null, 5000); } catch (e) { this.toast('The save from your other device would not load. Nothing was changed.'); } };
-    try {
-      const snap = await doc.get(), d = snap.exists ? snap.data() : null; if (snap.metadata && snap.metadata.fromCache && !snap.exists) return;
-      if (d && d.save && d.device !== me && d.at > seen) { const here = Math.round(this.R.far()); if (this.engine.fresh || here < 2) take(d); else { this.linkHold = true; const ok = yes => { this.linkHold = false; this.dialog.close(); if (yes) take(d); up(); }; this.sheet('You have been playing on another device', h('p', { text: `That swarm was saved ${this.ago(d.at).toLowerCase()} and is ${d.far > here ? 'further along than' : d.far < here ? 'not as far along as' : 'about as far along as'} this one. Which should carry on?` }), h('div', { class: 'acts' }, h('button', { class: 'solid', text: 'The other device', onclick: () => ok(true) }), h('button', { class: 'plain', text: 'This one', onclick: () => ok(false) }))); this.dialog.addEventListener('close', () => { this.linkHold = false; }, { once: true }); } }
-      this.linked = this.linked || seen || 1; if (!this.linkHold) up(); setInterval(() => { if (!document.hidden) up(); }, 45000); document.addEventListener('visibilitychange', () => { if (document.hidden) up(); });
-      if (doc.onSnapshot) doc.onSnapshot(s => { const q = s.exists ? s.data() : null; if (q && q.device !== me && q.at > seen + 1000 && !(s.metadata && s.metadata.fromCache) && !this.linkHold && !this.dialog.open && document.hidden) take(q); });
-    } catch (e) { this.linkFailed = true; }
-  },
 });

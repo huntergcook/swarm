@@ -22,19 +22,32 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: site
           path: hive/site
+          include-hidden-files: true
+  # The finished page goes on a branch of its own, gh-pages, which is all GitHub Pages has to serve.
   deploy:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - working-directory: site
+        run: |
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Site from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" gh-pages
+      # a push made by a workflow does not always start a Pages build, so ask for one
+      - run: |
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .source.branch)" = gh-pages ]; then gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds"; else echo "In Settings, Pages, choose the gh-pages branch to serve this."; fi

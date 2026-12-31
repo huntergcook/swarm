@@ -102,7 +102,9 @@ class Rules {
     if (n === 'meat' || n === 'larva' || n === 'territory') return;
     for (const [who, stat, by] of this.bonuses()) if (this.reaches(who, n)) stats[stat] = new this.D(stats[stat] == null ? 1 : stats[stat]).times(by);
   }
-  change(fn) { return this.g.withSave(fn); }
+  change(fn) { this.touch(); return this.g.withSave(fn); }
+  // the player did this, not the passing of time: it counts as having played here
+  touch() { if (this.onTouch && !this.passing && performance.now() - (this.clicked || -1e9) < 1000) this.onTouch(); }
   many(n, count) { return this.g.unit(n).count().greaterThanOrEqualTo(count); }
   kinds() { return CHAIN.concat(ARMY).filter(n => this.owned(n)).length; }
 
