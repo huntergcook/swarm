@@ -248,7 +248,7 @@ class App {
     const rows = units.filter(u => this.older || !fold.has(u)).map(u => this.unitRow(u)); ['energy', 'mutagen'].includes(this.tab) ? keep.unshift(...rows) : keep.push(...rows);
     keep.forEach((r, i) => { if (this.list.children[i] !== r.e) this.list.insertBefore(r.e, this.list.children[i] || null); });
     while (this.list.children.length > keep.length) this.list.lastChild.remove();
-    show(this.foldB, fold.size); say(this.foldB, this.older ? 'Hide the smaller creatures' : `Show ${fold.size} smaller creatures`);
+    show(this.foldB, fold.size); const more = this.older ? 0 : [...fold].reduce((a, u) => a + this.upgradesOf(u.name).filter(p => p.isCostMet()).length, 0); say(this.foldB, this.older ? 'Hide the smaller creatures' : `Show ${fold.size} smaller creatures${more ? `, with ${more} upgrade${more === 1 ? '' : 's'} ready` : ''}`);
     for (const b of this.amounts) b.setAttribute('aria-pressed', String(b.dataset.v === this.amount));
     this.leave();
   }
@@ -259,16 +259,24 @@ class App {
     r = { b: h('b'), s: h('span'), em: h('em', { hidden: true }), count: h('div', { class: 'count' }), i: h('i'), t: h('s'), nm: h('span') };
     let pic = null; const face = make.pic || key; if (BUGS[face] || STOCK[face]) { pic = h('canvas', { width: 84, height: 84, 'aria-hidden': 'true' }); const x = pic.getContext('2d'); x.translate(41, 42); x.scale(62, 62); if (STOCK[face]) x.scale(0.8, 0.8); drawBug(x, STOCK[face] ? face : this.skin(face), 0.8, STOCK[face] ? PALE : INK, STOCK[face] ? INK : PALE); }
     r.who = h('button', { class: 'who' + (pic ? ' bug' : ''), onclick: () => this.toggle(key) }, pic, r.b, r.s); r.buy = h('button', { class: 'buy', onclick: () => { make.buy(); } }, r.i, r.t);
-    r.line = h('div', { class: 'line' }, r.who, r.count, r.buy); r.more = h('div', { class: 'more', hidden: true }); r.e = h('div', { class: 'row' }, r.line, r.more); r.make = make; this.rows.set(key, r); return r;
+    r.lv = h('small', { hidden: true }); r.line = h('div', { class: 'line' }, r.who, h('div', { class: 'num' }, r.count, r.lv), r.buy); r.more = h('div', { class: 'more', hidden: true }); r.next = h('button', { class: 'meters', hidden: true, onclick: () => this.toggle(key) }); r.e = h('div', { class: 'row' }, r.line, r.next, r.more); r.make = make; this.rows.set(key, r); return r;
   }
   fill(r, o) {
-    const label = o.name; if (r._n !== label) { r._n = label; r.b.replaceChildren(label + '\u00a0', r.em); } show(r.em, o.ups); const tip = o.ups ? `${o.ups} upgrade${o.ups === 1 ? '' : 's'} ready` : ''; if (r._tip !== tip) { r._tip = tip; r.em.title = tip; r.em.setAttribute('aria-label', tip); r.em.setAttribute('role', 'img'); }
+    const label = o.name; if (r._n !== label) { r._n = label; r.b.replaceChildren(label + '\u00a0', r.em); } show(r.lv, o.level); if (o.level) say(r.lv, `Lv ${o.level}`); show(r.em, o.ups); const tip = o.ups ? `${o.ups} upgrade${o.ups === 1 ? '' : 's'} ready` : ''; if (r._tip !== tip) { r._tip = tip; r.em.title = tip; r.em.setAttribute('aria-label', tip); r.em.setAttribute('role', 'img'); }
     say(r.s, o.sub); const was = r.count.textContent; say(r.count, o.count);
     if (o.bump != null) { if (r._bump != null && o.bump > r._bump && was !== o.count) { r.count.classList.remove('grew'); void r.count.offsetWidth; r.count.classList.add('grew'); } r._bump = o.bump; }
     show(r.buy, o.act); if (o.act) { if (r.buy.disabled === o.can) r.buy.disabled = !o.can; say(r.t, o.can ? o.act : o.wait || 'Not yet'); const w = o.can ? '0' : `${Math.round(o.part * 100)}%`; if (r.i.style.width !== w) r.i.style.width = w; const l = o.can ? o.aria : `${o.name}: not enough yet`; if (r._l !== l) { r._l = l; r.buy.setAttribute('aria-label', l); } }
     const isOpen = this.open === o.key; if (r.who.getAttribute('aria-expanded') !== String(isOpen)) r.who.setAttribute('aria-expanded', String(isOpen));
     if (isOpen && r.more.hidden) { r.more.hidden = false; r.live = r.make.details(r.more); } else if (!isOpen && !r.more.hidden) { r.more.hidden = true; r.more.replaceChildren(); if (r.scope) { r.scope.$destroy(); r.scope = null; } r.live = null; }
-    if (isOpen && r.live) r.live(); return r;
+    if (isOpen && r.live) r.live(); this.meters(r, isOpen ? [] : o.next || []); return r;
+  }
+  // how close a creature's next upgrades are, side by side under its name
+  meters(r, list) {
+    show(r.next, list.length); if (!list.length) return; if (r.next.children.length !== list.length) r.next.replaceChildren(...list.map(() => h('span', {}, h('b'), h('em'), h('i', {}, h('u')))));
+    const said = list.map((p, i) => {
+      const [name, when, bar] = r.next.children[i].children, ready = p.isCostMet(), part = ready ? 1 : this.part(p.totalCost()), pct = part > 0 && part < 0.01 ? 'under 1%' : `${Math.floor(part * 100)}%`, eta = ready ? '' : this.waiting(p.name, () => { const e = p.estimateSecsUntilBuyable(); return e && e.val ? +e.val : Infinity; });
+      const what = /twin$/.test(p.name) ? 'Twins' : /empower$/.test(p.name) ? 'Empower' : 'Faster', text = ready ? 'Ready' : eta && eta !== 'years' ? `${pct}, ${eta}` : pct; say(name, what); say(when, text); r.next.children[i].classList.toggle('ready', ready); const w = `${(part * 100).toFixed(1)}%`; if (bar.firstChild.style.width !== w) bar.firstChild.style.width = w; return `${what}: ${text}`;
+    }).join('. '); if (r._next !== said) { r._next = said; r.next.setAttribute('aria-label', `Next upgrades. ${said}`); }
   }
   part(list) { return list.reduce((a, c) => { const x = c.unit.count(); return Math.min(a, x.greaterThanOrEqualTo(c.val) ? 1 : +x.dividedBy(c.val) || 0); }, 1); }
 
@@ -278,7 +286,7 @@ class App {
     if (can && this.amount !== '1') many = this.D.max(1, u.maxCostMet(+this.amount).floor()); const out = many.times(u.twinMult());
     let sub = DOES[n] || ''; if (p && some) { const [q, per] = this.rate(u.totalProduction()[p.unit.name], { prod: u }); sub = `${q} ${this.plural(p.unit.name)}/${per}`; } else if (!some && cost.length) sub = this.price(cost.filter(x => x.unit.name !== 'larva')).join(', ');
     return this.fill(r, { key: n, name: some && !c.equals(1) ? cap1(this.plural(n)) + (u.suffix ? ' ' + u.suffix : '') : this.name(n), sub, count: some ? this.num(c) : '', bump: Math.floor(laps(c)), act: act && `+${this.num(out)}`, can, part: act && !can ? this.part(cost) : 1, aria: `Hatch ${this.some(out, n)}`,
-      wait: can || !act ? '' : this.waiting(n, () => Math.max(...cost.map(x => x.unit.count().greaterThanOrEqualTo(x.val) ? 0 : +x.unit.estimateSecsUntilEarned(x.val)))), ups: n.startsWith('mutant') ? 0 : this.upgradesOf(n).filter(q => q.isCostMet()).length });
+      wait: can || !act ? '' : this.waiting(n, () => Math.max(...cost.map(x => x.unit.count().greaterThanOrEqualTo(x.val) ? 0 : +x.unit.estimateSecsUntilEarned(x.val)))), level: some && (CHAIN.includes(n) || ARMY.includes(n)) ? this.level(n) : 0, next: n.startsWith('mutant') || !some ? [] : this.upgradesOf(n).filter(q => /(prod|twin|empower)$/.test(q.name)) });
   }
   unitDetails(n, box) {
     const r = this.rows.get(n), cost = h('p', { class: 'cost' }), each = h('p'), ups = h('div'), desc = this.compile(r, '<unitdesc unit="u"></unitdesc>', { u: this.unit(n) }); box.replaceChildren(h('p', {}, desc), cost, each, ups); let auto = null;
