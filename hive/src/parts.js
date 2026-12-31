@@ -123,7 +123,7 @@ const WHISPERS = ['We counted ourselves. We got a different number each time.', 
 class Parts {
   constructor(R) { this.R = R; }
   get s() {
-    const st = this.R.st, h = st.life || (st.life = {}), fresh = { open: {}, off: {}, last: 0, at: 0, say: [], diary: [], relics: [], spare: null, mood: { hungry: 0, warlike: 0, patient: 0, curious: 0 }, order: 'none', rival: null, nextRival: 0, beaten: 0, trophies: {}, trek: null, trips: 0, giant: null, nextGiant: 0, hunted: 0, lessons: 0, dug: 0, rooms: [], offer: null, guest: null, nextGuest: 0, blight: null, nextBlight: 0, strays: {}, pale: null, pales: 0, queen: null, worlds: [], gift: 0, goal: null, share: 0.2, keep: 0, snaps: [], shown: 0, toldShown: 0, molts: {}, formed: 0, whisper: '', ages: 0, visit: 0 };
+    const st = this.R.st, h = st.life || (st.life = {}), fresh = { open: {}, off: {}, last: 0, at: 0, say: [], diary: [], relics: [], spare: null, mood: { hungry: 0, warlike: 0, patient: 0, curious: 0 }, order: 'none', rival: null, nextRival: 0, beaten: 0, trophies: {}, trek: null, trips: 0, giant: null, nextGiant: 0, hunted: 0, lessons: 0, dug: 0, rooms: [], offer: null, guest: null, nextGuest: 0, blight: null, nextBlight: 0, strays: {}, pale: null, pales: 0, queen: null, worlds: [], gift: 0, goal: null, share: 0.2, keep: 0, snaps: [], shown: 0, toldShown: 0, molts: {}, grown: {}, formed: 0, whisper: '', ages: 0, visit: 0 };
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k]; return h;
   }
   has(id) { const s = this.s; return !!s.open[id] && !s.off[id]; }
@@ -247,7 +247,7 @@ class Parts {
   // ---- leaving a world
   left(world) {
     const s = this.s, R = this.R, top = R.top(), c = R.lines(), strain = Object.keys(c).sort((a, b) => c[b] - c[a])[0] || null; s.worlds.push({ name: world ? world.name : 'The first world', top, kinds: CHAIN.concat(ARMY).filter(n => R.owned(n)).slice(-9).map(n => [n, ...R.strains(n)].join('~')), strain, days: Math.max(1, Math.round((this.now() - (s.arrived || this.now())) / DAY)), stage: CHAIN.indexOf(top), at: this.now() }); if (s.worlds.length > 40) s.worlds.shift();
-    Object.assign(s, { rival: null, nextRival: this.now() + DAY, trek: null, giant: null, nextGiant: this.now() + 2 * DAY, dug: 0, rooms: [], blight: null, nextBlight: this.now() + 2 * DAY, lessons: 0, molts: {}, goal: null, arrived: this.now() }); if (s.queen) { s.queen.worlds++; this.grace(); }
+    Object.assign(s, { rival: null, nextRival: this.now() + DAY, trek: null, giant: null, nextGiant: this.now() + 2 * DAY, dug: 0, rooms: [], blight: null, nextBlight: this.now() + 2 * DAY, lessons: 0, molts: {}, grown: {}, goal: null, arrived: this.now() }); if (s.queen) { s.queen.worlds++; this.grace(); }
     this.pale0 = 1; s.pale = null; this.note(`The swarm left ${world ? world.name : 'its first world'}. ${s.queen && this.has('matriarch') ? `${s.queen.name} went first.` : 'It did not look back.'}`);
   }
   grace() { const q = this.s.queen; if (q.traits.length < 9) q.traits.push(this.roll(ROYAL.length)); return ROYAL[q.traits[q.traits.length - 1]]; }

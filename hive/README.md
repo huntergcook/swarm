@@ -10,7 +10,7 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 
 ## The map
 
-The whole nest is laid out before the first room is dug (`layout` in `src/colony.js`). Every room there will ever be, for all twenty creatures and eleven soldiers, gets a plot with ground kept free round it, a tunnel that crosses nothing, and a place on a line that winds outwards from the egg. Rooms open, grow inside their plots and never move, so nothing overlaps and the map is the same on every device. Each world has another one, picked from a short list that came out well. `test/map.test.mjs` checks them all.
+The whole nest is laid out before the first room is dug (`layout` in `src/colony.js`). Every room there will ever be, for all twenty creatures and eleven soldiers, gets a plot with ground kept free round it, a tunnel that crosses nothing, and a place on a line that winds outwards from the egg. The plan is only a plan, though: the ground stays whole until somebody digs it (`src/works.js`). A few creatures work at the tip of each tunnel and at the walls of whichever room is most cramped, bite by bite, and carry the soil out. A crowd moves in as fast as there is room for it, the border is pushed out behind the diggers, neighbours in an old nest dig through to each other, and all of it carries on while the page is closed. A path across open ground starts with one scout, wears in under those who follow, and heals once nobody uses it. Rooms never leave their plots, so nothing overlaps. Each world has another one, picked from a short list that came out well. `test/map.test.mjs` checks them all.
 
 ## A check-in
 
@@ -47,7 +47,7 @@ The original engine runs unmodified from `../swarmsim-coffee`. New rules are a l
 
 Every insect has a place, a heading, a speed and a stride. It turns, walks and stops, and nothing is ever put anywhere. The page looks after the few hundred you can tell apart (`src/field.js`). The rest live in textures on the graphics card, where a shader moves everybody one step each frame by the same rules (`src/dust.js`). `node test/motion.mjs mid 6 evolve` follows every one of them and reports the largest step anyone took, anything that slid sideways, and anything that appeared or vanished at full size.
 
-Every upgrade shows. A level is a new shape every so often (`RANKS` in `src/bugs.js`), faster creatures walk faster, twins leave pairs of eggs round their chamber, a hatchery is a brood cell, an expansion is a mound on the border, and ancestry and mutations mark the egg.
+Every upgrade shows. Creatures change shape as they grow: every kind has seven hand-drawn tiers with eight small steps in each (`growthOf` in `src/bugs.js`). A soldier's tier is the number of times it has been empowered; the others go by level, number and how far the colony has come. Faster creatures walk faster, twins leave pairs of eggs round their chamber, a hatchery is a brood cell, an expansion is a mound on the border, and ancestry and mutations mark the egg.
 
 ## Parts that open one at a time
 
@@ -97,10 +97,11 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/life.js` | Strains, bonds and habits |
 | `src/parts.js` | The parts that open one at a time |
 | `src/scenery.js` | Visitors, weather and everything else that comes and goes |
-| `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, painted again only when something on them has moved |
+| `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, and only the squares where something was dug or pushed are painted again |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
-| `src/bugs.js` | Every creature, how it changes with its level, and the marks of each strain |
+| `src/bugs.js` | Every creature, how it changes shape tier by tier, and the marks of each strain |
 | `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |
+| `src/works.js` | Who digs it: digging crews, scouts and trails, strollers, and pushing the border |
 | `src/dust.js` | The crowd: up to two million bugs, moved and drawn on the graphics card |
 | `src/field.js` | The swarm: who goes where, how they walk, and what they eat |
 | `src/camera.js` | Zooming and looking around |

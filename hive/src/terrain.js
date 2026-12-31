@@ -88,7 +88,9 @@ Object.assign(Field.prototype, {
     this.squares(R, 210, (X, Y, n) => { if (hash(n, 31) > 0.62) return; const q = 46 + 60 * hash(n, 32), px = X + 210 * hash(n, 33), py = Y + 210 * hash(n, 34); x.fillStyle = tint(G, hash(n, 35) < 0.5 ? 0.05 : -0.035); x.beginPath(); for (let k = 0; k <= 30; k++) { const e = k / 30 * TAU, p = q * (1 + 0.2 * Math.sin(e * 2 + n) + 0.12 * Math.sin(e * 5 + n * 3)); x.lineTo(px + Math.cos(e) * p * 1.3, py + Math.sin(e) * p); } x.fill(); }); // paler and darker patches
     this.grains(x, R, tint(G, -0.15), 41, 0.3, true); this.grains(x, R, tint(G, 0.32), 51, 0.14, true); lying(104, G, 1.6, true); this.drawUnder(x);
     // the earth that came out of every hole lies round it
-    for (const [t, seed] of [[-0.2, 61], [0.26, 71]]) { x.fillStyle = tint(G, t); x.beginPath(); const throwOut = (X, Y, wall, n, s) => { if (X + 140 < R.x || Y + 140 < R.y || X - 140 > R.x + R.w || Y - 140 > R.y + R.h) return; const q = this.spill(s + seed); for (let i = 0; i < n; i++) { const a = q[i * 3], w = wall(a), d = w + q[i * 3 + 1], r = 0.6 + q[i * 3 + 2] * (1.2 - d / (w + 24)), px = X + Math.cos(a) * d, py = Y + Math.sin(a) * d; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of this.colony.rooms.values()) if (!c.gone && c.r > 6) throwOut(c.x, c.y, a => this.colony.wall(c, a) * 1.05, Math.round(8 + c.r * 0.5), c.seed * 7); throwOut(0, 0, () => NEST, 46, 3); x.fill(); }
+    for (const [t, seed] of [[-0.2, 61], [0.26, 71]]) { x.fillStyle = tint(G, t); x.beginPath(); const throwOut = (X, Y, wall, n, s) => { if (X + 140 < R.x || Y + 140 < R.y || X - 140 > R.x + R.w || Y - 140 > R.y + R.h) return; const q = this.spill(s + seed); for (let i = 0; i < n; i++) { const a = q[i * 3], w = wall(a), d = w + q[i * 3 + 1], r = 0.6 + q[i * 3 + 2] * (1.2 - d / (w + 24)), px = X + Math.cos(a) * d, py = Y + Math.sin(a) * d; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of this.colony.rooms.values()) if (!c.gone && c.r > 6) throwOut(c.x, c.y, a => this.colony.wall(c, a) * 1.05, Math.round(8 + c.r * 0.5), c.seed * 7); throwOut(0, 0, () => NEST, 46, 3);
+      for (const c of this.colony.rooms.values()) for (const T of [{ x: c.x, y: c.y, qx: c.qx, qy: c.qy, ex: c.ex, ey: c.ey, len: c.len, w: c.w, k: c.k, s: c.seed * 11 }, ...c.sides.filter(s => s.k > 0).map(s => ({ x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y, len: s.len, w: s.w, k: s.k, s: s.s * 3 }))]) { if (T.k <= 0) continue; const X = (T.x + T.ex) / 2, Y = (T.y + T.ey) / 2, far = T.len * 0.6 + 30; if (X + far < R.x || Y + far < R.y || X - far > R.x + R.w || Y - far > R.y + R.h) continue; const q = this.spill(T.s + seed), n = Math.min(58, Math.round(T.len / 5)); for (let i = 0; i < n; i++) { const f = 1 - (i + 0.5) / n; if (f < 1 - T.k) break; const side = i & 1 ? 1 : -1, [px, py] = this.beside(T, f, side * (T.w * 0.5 + q[i * 3 + 1] * 0.8)), r = 0.5 + q[i * 3 + 2] * 0.8; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }
+      x.fill(); }
     x.restore();
   },
   // the same, cut down the middle
@@ -103,36 +105,44 @@ Object.assign(Field.prototype, {
 
   // ---- the second sheet: everything dug into it, and the border
   diggings(x, R) {
-    const G = this.colour(), floor = this.floor(), fine = this.cam.near > 2.5, all = [...this.colony.rooms.values()]; x.save();
+    const G = this.colour(), floor = this.floor(), fine = this.cam.near > 2.5, all = [...this.colony.rooms.values()].filter(c => c.k >= 0.97); x.save();
     const deep = this.side ? tint(this.earth(), -0.34) : tint(floor, -0.3); this.colony.draw(x, deep, fine, 1.4, R); x.globalCompositeOperation = 'source-atop'; x.save(); x.translate(0, 3.4); this.colony.draw(x, floor, fine, 1.4, R); x.restore(); // the near wall throws its shadow in
     for (const [t, seed, big] of [[-0.13, 5, 1.1], [0.1, 9, 0.8]]) { x.fillStyle = tint(floor, t); x.beginPath(); const strew = (X, Y, most, full, n, s) => { if (X + full < R.x || Y + full < R.y || X - full > R.x + R.w || Y - full > R.y + R.h) return; const q = this.crumbs(full, n, s + seed); for (let i = 0; i < n; i++) { if (q[i * 4 + 2] > most) continue; const px = X + q[i * 4], py = Y + q[i * 4 + 1], r = q[i * 4 + 3] * big; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of all) strew(c.x, c.y, c.r, c.full, Math.round(c.full * 0.9), c.seed * 5); strew(0, 0, NEST, NEST, 90, 2); x.fill(); }
     x.globalCompositeOperation = 'destination-over'; x.save(); x.translate(0, 2.4); this.colony.draw(x, this.side ? tint(this.earth(), 0.16) : tint(G, 0.24), fine, 1.4, R); x.restore(); x.globalCompositeOperation = 'source-over'; // and the far edge catches the light
-    this.colony.stores(x, PALE, n => (this.groups.get(n) || {}).twins || 0); x.restore(); this.drawGlow(x); this.drawHalls(x); this.border(x);
+    this.colony.stores(x, PALE, n => (this.groups.get(n) || {}).twins || 0); x.restore(); this.drawGlow(x); this.drawHalls(x); this.border(x, R);
   },
   // White stones, set a pace apart. Each keeps its own bearing from the egg, and moves out when the border does.
-  border(x) {
-    const thin = Math.pow(this.cam.z / this.scale, 0.4), stones = (n, at) => { for (const [colour, dy, m] of [[this.side ? tint(this.earth(), -0.25) : tint(this.earth(), -0.22), 1.1, 1.12], [PALE, 0, 1]]) { x.fillStyle = colour; x.beginPath(); for (let i = 0; i < n; i++) { const [px, py] = at(i), r = (1.2 + 1.05 * hash(i, 13)) / thin * m, a = hash(i, 15) * 3; x.moveTo(px + Math.cos(a) * r * 1.2, py + dy / thin + Math.sin(a) * r * 1.2); x.ellipse(px, py + dy / thin, r * 1.2, r * 0.92, a, 0, TAU); } x.fill(); } };
+  border(x, R) {
+    const thin = Math.pow(this.cam.z / this.scale, 0.4), stones = (n, at) => { for (const [colour, dy, m] of [[this.side ? tint(this.earth(), -0.25) : tint(this.earth(), -0.22), 1.1, 1.12], [PALE, 0, 1]]) { x.fillStyle = colour; x.beginPath(); for (let i = 0; i < n; i++) { const [px, py] = at(i); if (px < R.x - 6 || py < R.y - 6 || px > R.x + R.w + 6 || py > R.y + R.h + 6) continue; const r = (1.2 + 1.05 * hash(i, 13)) / thin * m, a = hash(i, 15) * 3; x.moveTo(px + Math.cos(a) * r * 1.2, py + dy / thin + Math.sin(a) * r * 1.2); x.ellipse(px, py + dy / thin, r * 1.2, r * 0.92, a, 0, TAU); } x.fill(); } };
     if (this.side) { const s = this.surface(), n = Math.floor(this.span * 2.4 / 10); stones(n, i => { const q = (i - n / 2) * 10 + 4 * hash(i, 14); return [q, s + 3.4 * (Math.sin(q * 0.022 + 1) + 0.5 * Math.sin(q * 0.057 - 2) + 0.25 * Math.sin(q * 0.12 + 1))]; }); }
     else { const n = 105 * Math.pow(2, Math.max(0, Math.round(Math.log2(TAU * this.span / 9.5 / 105 / thin)))); stones(n, i => { const a = (i + 0.3 * (hash(i, 14) - 0.5)) / n * TAU, r = this.edge(a) * REACH; return [Math.cos(a) * r, Math.sin(a) * r]; }); }
     this.drawMounds(x);
   },
 
   // ---- putting the sheets on screen
-  // has anything changed enough since it was painted for anyone to see?
+  // Something has changed here: only this square is painted again.
+  touch(which, x0, y0, x1, y1, pad = 0) { (this.spots_ || (this.spots_ = { landS: [], dugS: [] }))[which].push([Math.min(x0, x1) - pad, Math.min(y0, y1) - pad, Math.max(x0, x1) + pad, Math.max(y0, y1) + pad]); },
+  // what has been dug, filled in or pushed since it was last painted, if anyone could tell
   drift() {
-    const was = this.painted || (this.painted = { rooms: new Map(), rim: new Float32Array(RIM) }), { rooms } = this.colony; let edge = false, most = rooms.size !== was.rooms.size ? 9 : 0; for (let i = 0; i < RIM && !edge; i++) if (Math.abs(this.rim[i] - was.rim[i]) * REACH > 0.6) edge = true;
-    for (const [k, c] of rooms) { const p = was.rooms.get(k); if (!p) { most = 9; break; } most = Math.max(most, Math.abs(c.r - p[0]), Math.abs(c.k + c.sides.reduce((a, q) => a + q.k, 0) - p[1]) * 40, c.gone !== p[2] ? 9 : 0); }
-    if (edge) this.staleLand = true; if (edge || most > 0.4) this.staleDug = true; else return; was.rim.set(this.rim); was.rooms = new Map([...rooms].map(([k, c]) => [k, [c.r, c.k + c.sides.reduce((a, q) => a + q.k, 0), c.gone]]));
-    this.moved = (this.moved || 0) + most; if (this.moved > 4) { this.moved = 0; this.staleLand = true; } // the loose earth round a hole can wait a little
-  },
-  // the same for the ways across open ground: the squares of screen where one has changed
-  strayed() {
-    const all = []; for (const l of [...this.lines, this.hunt]) {
-      const w = l.was || (l.was = [0, 0, 0, 0, 0]), n = [l.k * 60, l.ax || 0, l.ay || 0, l.bx || 0, l.by || 0]; if (l.k < 0.02 && w[0] < 1.2) continue; if (!n.some((v, i) => Math.abs(v - w[i]) > 0.7) && (l.k === 1) === (w[0] === 60) && (l.k === 0) === (w[0] === 0)) continue; l.was = n;
-      const us = [l.ax, l.qx, l.bx], vs = [l.ay, l.qy, l.by], [x0, y0] = this.cam.see(Math.min(...us) - 14, Math.min(...vs) - 14), [x1, y1] = this.cam.see(Math.max(...us) + 14, Math.max(...vs) + 14), box = [Math.floor(x0 * this.dpr), Math.floor(y0 * this.dpr), Math.ceil(x1 * this.dpr), Math.ceil(y1 * this.dpr)]; all.push(box); if (l.box) all.push(l.box); l.box = box;
+    const was = this.painted || (this.painted = { rooms: new Map(), rim: new Float32Array(RIM), land: new Map() }), { rooms } = this.colony, now = this.clock || 0; if (this.staleDug || !this.dugS) { was.rooms.clear(); was.rim.set(this.rim); }
+    for (const [k, c] of rooms) {
+      let p = was.rooms.get(k); const wide = Math.min(1, c.r / c.full); if (!p) { was.rooms.set(k, p = { dug: Float32Array.from(c.dug), k: c.k, wide, s: c.sides.map(s => s.k), r: c.r, at: now, gone: c.gone, sum: 0 }); this.touch('dugS', c.x, c.y, c.ex, c.ey, c.full * 1.2 + 14); this.touch('landS', c.x, c.y, c.ex, c.ey, c.full * 1.2 + 34); continue; }
+      if (Math.abs(c.k - p.k) * c.len > 0.8 || (c.k >= 1) !== (p.k >= 1)) { const [ax, ay] = curve(c, 1 - p.k), [bx, by] = curve(c, 1 - c.k); this.touch('dugS', ax, ay, bx, by, c.k >= 1 || c.gone ? c.r * 1.3 + 24 : 26); p.sum += 2; p.k = c.k; }
+      c.sides.forEach((s, i) => { if (Math.abs(s.k - p.s[i]) * s.len > 0.8 || (s.k >= 1) !== (p.s[i] >= 1)) { const T = { x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y }, [ax, ay] = curve(T, 1 - (p.s[i] || 0)), [bx, by] = curve(T, 1 - s.k); this.touch('dugS', ax, ay, bx, by, 24); p.sum += 2; p.s[i] = s.k; } });
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < WALL; i++) if (Math.abs(c.dug[i] - p.dug[i]) > 0.5) { p.sum += Math.abs(c.dug[i] - p.dug[i]) / 6; for (const j of [-2, 0, 2]) { const a = (i + j) / WALL * TAU, r = Math.max(c.dug[i], p.dug[i]) * 1.05; x0 = Math.min(x0, c.x + Math.cos(a) * r); x1 = Math.max(x1, c.x + Math.cos(a) * r); y0 = Math.min(y0, c.y + Math.sin(a) * r); y1 = Math.max(y1, c.y + Math.sin(a) * r); } p.dug[i] = c.dug[i]; } if (x1 > x0) { if (c.hall) this.touch('dugS', c.x, c.y, c.x, c.y, c.full * 1.3 + 8); else this.touch('dugS', x0, y0, x1, y1, 13); }
+      if (Math.abs(wide - p.wide) > 0.05) { p.wide = wide; this.touch('dugS', Math.min(c.x, c.ex, c.qx), Math.min(c.y, c.ey, c.qy), Math.max(c.x, c.ex, c.qx), Math.max(c.y, c.ey, c.qy), 16); }
+      if (p.sum > 3 && now - p.at > 0.9) { p.sum = 0; p.at = now; this.touch('landS', Math.min(c.x, c.ex, c.qx), Math.min(c.y, c.ey, c.qy), Math.max(c.x, c.ex, c.qx), Math.max(c.y, c.ey, c.qy), c.full * 1.2 + 32); for (const s of c.sides) if (s.k > 0 && s.k < 1) this.touch('landS', Math.min(c.x, s.x, s.qx), Math.min(c.y, s.y, s.qy), Math.max(c.x, s.x, s.qx), Math.max(c.y, s.y, s.qy), 34); }
     }
-    return all.map(([x0, y0, x1, y1]) => { const X = Math.max(0, x0), Y = Math.max(0, y0); return [X, Y, Math.min(this.cv.width, x1) - X, Math.min(this.cv.height, y1) - Y]; }).filter(q => q[2] > 0 && q[3] > 0);
+    for (const k of [...was.rooms.keys()]) if (!rooms.has(k)) { was.rooms.delete(k); this.staleLand = this.staleDug = true; }
+    if (this.side) return; // stretches of the border that have been pushed far enough to see
+    const far = i => Math.abs(this.rim[i] - was.rim[i]) * REACH; let i = 0; while (i < RIM) { if (far(i) < 1.1) { i++; continue; } let j = i; while (j + 1 < RIM && j - i < 11 && far(j + 1) > 0.25) j++; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let n = i - 2; n <= j + 2; n++) { const a = n / RIM * TAU, m = (n + RIM) % RIM; for (const r of [this.rim[m], was.rim[m]]) { const X = Math.cos(a) * r * REACH, Y = Math.sin(a) * r * REACH; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } } this.touch('dugS', x0, y0, x1, y1, this.big * 0.4); const c = Math.cos((i + j) / 2 / RIM * TAU) * 330, d = Math.sin((i + j) / 2 / RIM * TAU) * 330; this.touch('landS', Math.min(x0, x0 + c), Math.min(y0, y0 + d), Math.max(x1, x1 + c), Math.max(y1, y1 + d), 26); for (let n = i; n <= j; n++) was.rim[n] = this.rim[n]; i = j + 1; }
   },
+  // the same for the paths across open ground: the squares of screen where one has changed
+  strayed() {
+    const all = []; for (const l of this.trails) { if (l.bare) continue; let sum = 0; for (const k of l.wear) sum += k; if (Math.abs(sum - (l.drawn || 0)) < 0.16 && !(sum === 0 && l.drawn)) continue; l.drawn = sum; const us = [l.ax, l.qx, l.bx], vs = [l.ay, l.qy, l.by]; all.push(this.square(Math.min(...us) - 14, Math.min(...vs) - 14, Math.max(...us) + 14, Math.max(...vs) + 14)); } if (this.lost_) { all.push(...this.lost_); this.lost_ = null; } return all.filter(q => q[2] > 0 && q[3] > 0);
+  },
+  // a square of the map, as whole pixels of the screen
+  square(x0, y0, x1, y1) { const { cam, dpr, cv } = this, [a, b] = cam.see(x0, y0), [c, d] = cam.see(x1, y1), X = clamp(Math.floor(a * dpr) - 1, 0, cv.width), Y = clamp(Math.floor(b * dpr) - 1, 0, cv.height); return [X, Y, clamp(Math.ceil(c * dpr) + 1, 0, cv.width) - X, clamp(Math.ceil(d * dpr) + 1, 0, cv.height) - Y]; },
   // the part of the map worth painting: the land, a good way round it, and whatever else is in view from home. Past that it is all one colour.
   frame(more) { const [l, t, r, b] = this.cam.land, { home, w, h } = this.cam, W = w / home.z / 2 * 1.06, H = h / home.z / 2 * 1.06, x = Math.min(l - more, home.x - W), y = Math.min(t - more, home.y - H); return { x, y, w: Math.max(r + more, home.x + W) - x, h: Math.max(b + more, home.y + H) - y }; },
   view(k = 1) { const { cam, w, h } = this, W = w / cam.z * k, H = h / cam.z * k; return { x: cam.x - W / 2, y: cam.y - H / 2, w: W, h: H }; },
@@ -140,15 +150,21 @@ Object.assign(Field.prototype, {
   // paints a sheet again if it has to be. All of the map if that is not too much, or else what is in view and some way round it.
   renew(name, stale, every, clear, paint) {
     const s = this[name] || (this[name] = { c: document.createElement('canvas'), at: -9, old: true, k: 0 }), { dpr, cam, clock } = this, k = cam.z * dpr, need = this.meet(this.view(), this.frame(150)), covers = s.R && need.x >= s.R.x - 0.5 && need.y >= s.R.y - 0.5 && need.x + need.w <= s.R.x + s.R.w + 0.5 && need.y + need.h <= s.R.y + s.R.h + 0.5, off = Math.abs(k / (s.k || 1) - 1);
-    if (!(s.old || !covers || off > 0.6 || (off > 1e-4 && clock - s.at > 0.12) || (stale && clock - s.at > Math.max(every, (s.took || 0) * 0.008)))) return false; const began = performance.now();
+    if (s.old || !s.R || (stale && clock - s.at > every)) (this.spots_ || (this.spots_ = { landS: [], dugS: [] }))[name].length = 0;
+    if (!(s.old || !covers || off > 0.6 || (off > 1e-4 && clock - s.at > 0.12) || (stale && clock - s.at > Math.max(every, (s.took || 0) * 0.008)))) return off > 1e-4 ? false : this.mend(name, clear, paint); if (this.spots_) this.spots_[name].length = 0; const began = performance.now();
     let R = this.frame(230); if (R.w * k > 4090 || R.h * k > 4090 || R.w * k * R.h * k > 9e6) { const v = this.view(1.5), [px, py] = cam.push; v.x -= clamp(px / cam.z * 0.12, -v.w * 0.14, v.w * 0.14); v.y -= clamp(py / cam.z * 0.12, -v.h * 0.14, v.h * 0.14); R = this.meet(v, R); if (!R.w || !R.h) R = this.view(1.1); }
     const W = Math.max(1, Math.ceil(R.w * k)), H = Math.max(1, Math.ceil(R.h * k)); if (s.c.width !== W || s.c.height !== H) { s.c.width = W; s.c.height = H; } const x = s.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); if (clear) x.clearRect(0, 0, W, H); x.setTransform(k, 0, 0, k, -R.x * k, -R.y * k); paint(x, R); s.took = performance.now() - began; s.R = R; s.k = k; s.at = clock; s.old = false; return true;
+  },
+  // paints only the squares that were touched, a few times a second, and says where they are on screen
+  mend(name, clear, paint) {
+    const s = this[name], l = this.spots_ && this.spots_[name]; if (!l || !l.length || this.clock - (s.mended || 0) < (name === 'landS' ? 0.12 : 0.07)) return false; s.mended = this.clock; const out = []; let q = l.splice(0); for (let n = 0; n < q.length; n++) for (let m = n + 1; m < q.length; m++) if (q[n][0] < q[m][2] && q[m][0] < q[n][2] && q[n][1] < q[m][3] && q[m][1] < q[n][3]) { q[n] = [Math.min(q[n][0], q[m][0]), Math.min(q[n][1], q[m][1]), Math.max(q[n][2], q[m][2]), Math.max(q[n][3], q[m][3])]; q.splice(m, 1); m = n; }
+    const x = s.c.getContext('2d'), { R, k } = s; for (const [x0, y0, x1, y1] of q) { const X = Math.max(0, Math.floor((x0 - R.x) * k)), Y = Math.max(0, Math.floor((y0 - R.y) * k)), W = Math.min(s.c.width, Math.ceil((x1 - R.x) * k)) - X, H = Math.min(s.c.height, Math.ceil((y1 - R.y) * k)) - Y; if (W <= 0 || H <= 0) continue; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(X, Y, W, H); x.clip(); if (clear) x.clearRect(X, Y, W, H); x.setTransform(k, 0, 0, k, -R.x * k, -R.y * k); paint(x, { x: R.x + X / k, y: R.y + Y / k, w: W / k, h: H / k }); x.restore(); out.push(this.square(R.x + X / k, R.y + Y / k, R.x + (X + W) / k, R.y + (Y + H) / k)); } return out.length ? out : false;
   },
   // returns what has changed on screen: all of it, some squares, or nothing
   lay(x, real) {
     this.clock = (this.clock || 0) + real; const { cam, dpr } = this, seen = `${cam.x},${cam.y},${cam.z}`, shifted = seen !== this.seenFrom; this.seenFrom = seen;
     const a = this.renew('landS', this.staleLand, 0.1, false, (x, R) => { this.staleLand = false; this.landscape(x, R); }), b = this.renew('dugS', this.staleDug, 0.06, true, (x, R) => { this.staleDug = false; this.diggings(x, R); });
-    const ways = this.strayed(), all = a || b || shifted || this.wipe || this.relay; if (!all && !ways.length) return null; this.relay = !!this.wipe;
+    const ways = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : []), ...this.strayed()].filter(q => q[2] > 0 && q[3] > 0), all = a === true || b === true || shifted || this.wipe || this.relay; if (!all && !ways.length) return null; this.relay = !!this.wipe;
     const put = s => { const [px, py] = cam.see(s.R.x, s.R.y), k = cam.z * dpr / s.k; if (Math.abs(k - 1) < 1e-4) x.setTransform(1, 0, 0, 1, Math.round(px * dpr), Math.round(py * dpr)); else x.setTransform(k, 0, 0, k, px * dpr, py * dpr); x.drawImage(s.c, 0, 0); };
     x.globalAlpha = 1; x.save(); if (!all) { x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); for (const q of ways) x.rect(...q); x.clip(); }
     if (this.wipe && this.before) { x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.before, 0, 0); this.base(x); const k = this.wipe.t, far = Math.hypot(this.w, this.h) / cam.z * 0.5 + Math.hypot(cam.x, cam.y); x.save(); x.beginPath(); x.arc(0, 0, k * k * (3 - 2 * k) * far * 1.05, 0, TAU); x.clip(); } else this.before = null;
@@ -156,8 +172,7 @@ Object.assign(Field.prototype, {
   },
   // the ways out to food, and after prey: worn into the ground, not dug
   trodden(x) {
-    const h = this.hunt, put = (l, k, w) => ({ x: l.ax, y: l.ay, qx: l.qx, qy: l.qy, ex: l.bx, ey: l.by, k, w }), ways = this.lines.filter(l => l.k > 0.02).map(l => put(l, l.k, 10)); if (h.key && h.k > 0.02 && h.ax !== undefined) ways.push(put(h, ease(h.k * 1.4), 8)); if (!ways.length) return;
-    const f = this.floor(), s = this.side ? this.earth() : this.colour(); x.save(); x.translate(0, 1.6); this.colony.trod(x, ways, tint(s, 0.16), 0.6); x.translate(0, -1.6); this.colony.trod(x, ways, mixHex(s, f, 0.6), 0.6); x.restore();
+    const s = this.side ? this.earth() : this.colour(), f = this.floor(); for (const l of this.trails) { if (l.bare || !l.wear.some(k => k > 0.02)) continue; const c = { x: l.bx, y: l.by, qx: l.qx, qy: l.qy, ex: l.ax, ey: l.ay, wear: l.wear, lean: l.lean }; x.save(); x.translate(0, 1.5); this.colony.trod(x, c, k => tint(s, 0.15 * k), 0.5); x.translate(0, -1.5); this.colony.trod(x, c, k => mixHex(s, f, 0.62 * k), 0.4); x.restore(); }
   },
   // the picture as it is, kept so that the next ground can spread over it
   hold() { if (!this.cv.width || !this.settled) return; const c = this.before || (this.before = document.createElement('canvas')); c.width = this.cv.width; c.height = this.cv.height; c.getContext('2d').drawImage(this.cv, 0, 0); },

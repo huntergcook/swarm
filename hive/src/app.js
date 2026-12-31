@@ -100,7 +100,7 @@ class App {
     addEventListener('keydown', e => { if (this.dialog.open || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === 'z') this.undo(); else if (e.key === '+' || e.key === '=') this.field.cam.to(this.field.cam.zTo * 1.5); else if (e.key === '-') this.field.cam.to(this.field.cam.zTo / 1.5); else if (e.key === '0') this.field.cam.rest(); else if (e.key.startsWith('Arrow')) { const q = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (q) this.field.cam.pan(q[0] * 60, q[1] * 60); } else if (e.key === 'Escape' && this.isOpen) this.drawer(false); });
   }
   // what is slow to work out about a kind and only changes when you do something
-  kinOf(n) { let k = this.kin && this.kin.get(n); if (!k) { k = { skin: this.skin(n), rank: rankOf(this.level(n)), fast: this.bought(n, /prod$/), twins: this.bought(n, /twin$/), label: cap1(this.plural(n)) + (this.unit(n).suffix ? ' ' + this.unit(n).suffix : ''), sumOf: () => this.num(this.seen(n)) }; (this.kin || (this.kin = new Map())).set(n, k); } return k; }
+  kinOf(n) { let k = this.kin && this.kin.get(n); if (!k) { k = { skin: this.skin(n), bulk: bulkOf(this.skin(n)), fast: this.bought(n, /prod$/), twins: this.bought(n, /twin$/), label: cap1(this.plural(n)) + (this.unit(n).suffix ? ' ' + this.unit(n).suffix : ''), sumOf: () => this.num(this.seen(n)) }; (this.kin || (this.kin = new Map())).set(n, k); } return k; }
   // a small ink picture of an ingredient
   tiny(c, n) { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 40, 40); if (!n) return; const face = n === 'meat' ? '@meat' : n === 'larva' ? '@larva' : n; x.translate(20, 20); if (!STOCK[face] && BUGS[face]) { x.rotate(-Math.PI / 2); x.scale(36, 36); drawBug(x, face, 0.8, INK, PALE); } else if (STOCK[face]) { x.scale(34, 34); drawBug(x, face, 0, PALE, INK); } }
   what(n) { return n === 'meat' ? 'meat' : n === 'larva' ? 'larvae' : this.plural(n); }
@@ -153,7 +153,7 @@ class App {
   // what happens by itself never counts as having played here
   sample() { const was = this.R.passing; this.R.passing = true; try { this.look_(); } finally { this.R.passing = was; } }
   look_() {
-    this.kin = new Map(); this.beat(); if (!this._easy || this._stale-- <= 0) this.reckon(); this.scene(this._easy); if (this.isOpen) this.paint(this.g.availableAutobuyUpgrades()); if (this.live && this.dialog.open) this.live(); this.tell();
+    this.kin = new Map(); this.far_ = 0; this.beat(); if (!this._easy || this._stale-- <= 0) this.reckon(); this.scene(this._easy); if (this.isOpen) this.paint(this.g.availableAutobuyUpgrades()); if (this.live && this.dialog.open) this.live(); this.tell();
   }
   // the engine moves on, and the rules with it
   beat() {
@@ -184,7 +184,7 @@ class App {
   // who is on the ground, how many of them, and what is piled up by the egg
   sceneGround(chain, army, back) {
     const f = this.field, all = chain.concat(army);
-    const look = (l, isArmy) => l.map((n, i) => { const c = this.seen(n), k = this.kinOf(n); return { name: n, count: +c.floor() || 0, laps: Math.max(0, laps(c)), age: i, army: isArmy, skin: k.skin, rank: k.rank, fast: k.fast, twins: k.twins, makes: this.makes(n), label: k.label, sumOf: k.sumOf }; }).filter(q => q.count > 0);
+    const look = (l, isArmy) => l.map((n, i) => { const c = this.seen(n), k = this.kinOf(n); return { name: n, count: +c.floor() || 0, laps: Math.max(0, laps(c)), age: i, army: isArmy, skin: k.skin, bulk: k.bulk, fast: k.fast, twins: k.twins, makes: this.makes(n), label: k.label, sumOf: k.sumOf }; }).filter(q => q.count > 0);
     f.enemy = army[army.length > 1 ? 1 : 0]; f.kinds = ['meat', 'meat', 'eggs'].concat(army.length ? ['rival', 'rival'] : [], this.owned('nexus') ? ['moth'] : []);
     // someone new?
     const stage = chain.length ? CHAIN.indexOf(chain[0]) : -1, fresh = this.known && all.find(n => !this.known.has(n));
@@ -237,7 +237,12 @@ class App {
   // every upgrade bought for a creature is one level
   bought(n, what) { return this.unit(n).upgrades.list.reduce((a, p) => what.test(p.name) ? a + (+p.count() || 0) : a, 0); }
   level(n) { return this.R.level(n); }
-  skin(n) { const b = this.R.P.has('blight') && this.R.p.blight, k = rankOf(this.level(n)); return [n, ...this.R.strains(n), ...(b && b.n === n ? ['sick'] : []), ...(k ? ['lv' + k] : [])].join('~'); }
+  // how far a kind has come, as a tag like "lv3.5". It never goes back within a world, even when they are spent on something bigger
+  grownTag(n) {
+    const u = this.unit(n), e = u.upgrades.list.find(p => /empower$/.test(p.name)), far = this.far_ || (this.far_ = this.R.far()), { tier, step } = growthOf({ level: this.level(n), laps: Math.max(0, laps(u.count())), far, worlds: this.R.st.trips, empowered: e ? +e.count() : null });
+    const best = this.R.p.grown || (this.R.p.grown = {}), now = tier * STEPS + step, was = best[n] || 0, k = best[n] = e && Math.floor(was / STEPS) !== tier ? now : Math.max(was, now), t = Math.floor(k / STEPS), q = k % STEPS; return t > 1 || q ? `lv${t}.${q}` : '';
+  }
+  skin(n) { const b = this.R.P.has('blight') && this.R.p.blight, k = this.grownTag(n); return [n, ...this.R.strains(n), ...(b && b.n === n ? ['sick'] : []), ...(k ? [k] : [])].join('~'); }
   // "nurse drones", once they are
   strain(n) { const c = this.crossed(n); return c ? [c] : this.R.strains(n).map(k => this.strainOf(k, n).n); }
   strainText(k, n) { return this.strainOf(k, n).t; }
@@ -434,12 +439,12 @@ class App {
       part('chain', 'queen', 'Bigger creatures', `Each one makes the next one down: queens make drones, nests make queens, and so on. A bigger creature is made out of smaller ones. A queen takes ${cost('queen', 'drone')} and a nest takes ${cost('nest', 'queen')}. That sets you back at first, then pays off for as long as it lives.`),
       part('territory', 'swarmling', 'Soldiers and territory', `Soldiers make nothing themselves. They take territory, and territory buys expansions, which speed up your larvae. The line of white stones is your border.${this.owned('swarmling') || army.length ? pace('territory') : ''}`),
       part('egg', null, 'The egg in the middle', 'Your next, bigger creature. It grows as you get closer to affording it, and the line under the swarm says what is missing. Tap it to see everything it needs.'),
-      part('evolve', null, 'Evolve', 'Buys upgrades: drones that gather twice as much, larvae that hatch twins, more hatcheries. You see what each one does before you buy, and you can see it on the ground afterwards. Every upgrade raises a creature one level, and it grows spurs, plates and spines as it goes. Faster ones walk faster. Twins leave pairs of eggs round their chamber. A hatchery adds a brood cell by your larvae, and an expansion adds a mound on your border. Upgrades you are tired of can be silenced, so they only show in the Hive.'),
+      part('evolve', null, 'Evolve', 'Buys upgrades: drones that gather twice as much, larvae that hatch twins, more hatcheries. You see what each one does before you buy, and you can see it on the ground afterwards. Every upgrade raises a creature one level, and creatures change shape as they go: a little with every few levels and every tenfold in number, and a lot with each tier. Soldiers go up a tier each time you empower them. Faster ones walk faster. Twins leave pairs of eggs round their chamber. A hatchery adds a brood cell by your larvae, and an expansion adds a mound on your border. Upgrades you are tired of can be silenced, so they only show in the Hive.'),
       part('adapt', null, 'Adapt', 'At a million meat, and again every time you have a thousand times more, you pick a perk for this world. The same button lights up when a creature is ready to take on a strain.'),
       part('finds', null, 'White eggs with a black outline', 'Brought back by your scouts, one every four hours. Up to three wait for you. Each holds about an hour of meat, larvae, territory or energy, and a meat one gives the whole food chain an hour of growth too.'),
       part('energy', 'moth', 'Energy', `Comes from nexuses, which you buy as upgrades. Tap the energy button at the top to spend it on spells, such as a rush of larvae or skipping ahead in time. You can only hold so much, so it is worth using.${this.visible(this.unit('energy')) ? pace('energy') : ''}`),
       part('mutagen', 'bat', 'Mutagen and new worlds', 'Hatcheries and expansions sometimes turn up mutagen. It sleeps until you leave for a new world, which costs energy and starts you over with almost nothing. Then it wakes up and makes every swarm after that stronger.'),
-      part('view', 'spider', 'What you are looking at', 'At first there is one bug on screen for each one you own. As a room fills up everyone in it gets a little smaller, and in a big swarm each bug stands for many. Every kind has a room of its own, and once dug it stays where it is. They wind outwards from the egg, drones first and your newest and largest creature at the far end, and soldiers have an arm to themselves. The border moves out to make room. Meat is piled on the left of the egg and larvae on the right. Drag to look around, pinch or scroll to zoom, and tap the black egg button to come back. Hold a finger on an insect, or point at it with a mouse, to see its level and what it makes.'));
+      part('view', 'spider', 'What you are looking at', 'At first there is one bug on screen for each one you own. As a room fills up everyone in it gets a little smaller, and in a big swarm each bug stands for many. Every kind has a room of its own, winding outwards from the egg, with your newest and largest creature at the far end. The swarm digs them itself: a few at the tip of a tunnel, carrying the soil out, and more moving in as the room gets bigger. It goes on while you are away, and old nests grow side pockets and ways through to their neighbours. Soldiers push the border out behind the diggers. Paths across open ground are only there because someone walked them: a scout finds food, tells the others, and the trail fades once it is gone. Meat is piled on the left of the egg and larvae on the right. Drag to look around, pinch or scroll to zoom, and tap the black egg button to come back. Hold a finger on an insect, or point at it with a mouse, to see its level and what it makes.'));
     this.live = () => { for (const b of doing) say(b.t, this.flow(b.n)); }; if (at) { const e = this.dialog.querySelector('#about-' + at); if (e) { e.classList.add('here'); e.scrollIntoView({ block: 'start' }); } }
   }
 

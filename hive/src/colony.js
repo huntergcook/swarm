@@ -1,14 +1,15 @@
 // The nest, and the map of it. Every room there will ever be is laid out before the first one is dug: each has its own plot,
 // with ground kept free round it to grow into, so a room is dug where it is going to stay and nothing ever has to make way.
 // The line of descent winds outwards from the egg, one room for each kind, and soldiers' quarters fill an arm of their own
-// inside it. Everything here is measured from the egg, in steps that are the same on every screen.
+// inside it. What is on the map is only where things may go: how far each room and tunnel has got is up to whoever is digging
+// it (works.js), a bite at a time. Everything here is measured from the egg, in steps that are the same on every screen.
 
-const NEST = 92, SIDES = 8; // the floor kept clear round the egg, and the most side pockets one kind can have
+const NEST = 92, SIDES = 8, WALL = 32; // the floor kept clear round the egg, the most side ways one kind can have, and the directions a wall is dug in
 const rough = (i, k = 1) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
 const curve = (c, f) => { const g = 1 - f; return [g * g * c.x + 2 * g * f * c.qx + f * f * c.ex, g * g * c.y + 2 * g * f * c.qy + f * f * c.ey]; };
 // maps that came out well. A new world has a new one; seen from the side it is another again.
-const MAPS = [628, 82, 51, 260, 680, 357, 91, 248], CUTS = [185, 331, 563, 25];
+const MAPS = [241, 67, 424, 340, 564, 584, 657, 454], CUTS = [660, 248, 279, 140];
 
 // roof: how high the surface is above the egg, if it is seen from the side
 function layout(seed, roof) {
@@ -28,17 +29,22 @@ function layout(seed, roof) {
   const out = c => roof != null ? Math.hypot(c.x * 0.8, (c.y - 60) * 1.05) : Math.hypot(c.x, c.y), way = rnd() < 0.5 ? 1 : -1, chain = [], army = []; let last = null;
   const opens = c => { for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832; for (const g of [30, 60]) { const d = c.p + 80 + g, x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d; if (clear(x, y, 80) && Math.hypot(x, y) > Math.hypot(c.x, c.y) - 60) return true; } } return false; }; // never dig into a corner
   for (let i = 0; i < 20; i++) {
-    const c = put('c' + i, i ? 68 + 13 * rnd() : 90, 'chain', [last], 14, (c, up, gap) => { let t = 0; if (up) { t = (Math.atan2(c.y, c.x) - Math.atan2(up.y, up.x)) * way; t = Math.atan2(Math.sin(t), Math.cos(t)); } return out(c) + gap * 0.25 + (up && t < 0 ? 70 : 0) + 26 * rough(Math.round(c.x), Math.round(c.y)); }, opens); if (!c) continue; chain.push(last = c);
+    const c = put('c' + i, i ? 62 + 20 * rnd() : 90, 'chain', [last], 14, (c, up, gap) => { let t = 0; if (up) { t = (Math.atan2(c.y, c.x) - Math.atan2(up.y, up.x)) * way; t = Math.atan2(Math.sin(t), Math.cos(t)); } return out(c) + gap * 0.25 + (up && t < 0 ? 70 : 0) + 26 * rough(Math.round(c.x), Math.round(c.y)); }, opens); if (!c) continue; chain.push(last = c);
     for (const j of i ? [i] : [0, 20]) put('h' + j, 21, 'annex', [c], 9, (c, up, gap) => out(c) * 0.3 + gap * 2); // a spot beside it, for a special chamber
     if (i & 1 && i < 19) { const k = (i - 1) / 2, reach = Math.max(...chain.map(c => out(c) + c.p)); let best = null, low = Infinity; for (let t = 0; t < 500; t++) { const a = rnd() * 6.2832, d = NEST + 46 + rnd() * (reach - NEST - 40), x = Math.cos(a) * d, y = Math.sin(a) * d, v = Math.abs(d - (NEST + 60 + (reach - NEST) * 0.62 * rough(k, 9))) + (old.some(o => Math.hypot(o.x - x, o.y - y) < 200) ? 200 : 0); if (v < low && clear(x, y, 30)) { low = v; best = { x, y, p: 26 }; } } if (best) { list.push(best); old.push(best); } } // and what somebody else left here
     if (i && i < 12) { const c = put('a' + (i - 1), 46 + 9 * rnd(), 'army', [...chain.slice(-3), ...army.slice(-2)], 11, (c, up, gap) => out(c) * 0.8 + gap * 0.8 + 20 * rough(Math.round(c.x), 3)); if (c) army.push(c); }
   }
+  // No two rooms come out the same: some long, some lobed, none round. max is how far any wall may reach.
+  for (const c of rooms.values()) { const A = [[2, 0.05 + 0.12 * rnd()], [3, 0.03 + 0.09 * rnd()], [4, 0.02 + 0.045 * rnd()], [5, 0.045 * rnd()], [7, 0.025 * rnd()]].map(([n, a]) => [n, c.kind === 'annex' ? a * 0.6 : a, rnd() * 6.283]); c.form = Array.from({ length: WALL }, (_, i) => A.reduce((v, [n, a, p]) => v + a * Math.sin(n * i / WALL * 6.2832 + p), 1)); const most = Math.max(...c.form), k = most > 1.16 ? 1.16 / most : 1; c.form = c.form.map(v => v * k); }
+  // An old nest is not a string of rooms but a web: neighbours dig through to each other, wherever nothing is in the way.
+  const links = [], pairs = [], live = [...chain, ...army]; for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { const a = live[i], b = live[j], gap = Math.hypot(a.x - b.x, a.y - b.y) - a.p - b.p; if (gap > 12 && gap < 150 && a.of !== b.key && b.of !== a.key) pairs.push([gap, a, b]); } pairs.sort((a, b) => a[0] - b[0]);
+  for (const [, a, b] of pairs) { if (links.length >= 11 || [a, b].some(c => links.filter(l => l.a === c.key || l.b === c.key).length > 1)) continue; for (const bend of [0.12, -0.12, 0.26, -0.26, 0.42, -0.42]) { const c = { x: a.x, y: a.y, p: a.p }, pts = tunnel(c, b, bend); if (!pts.length || !pts.every(q => Math.hypot(...q) > NEST + 16 && (roof == null || q[1] > roof + 14) && list.every(o => o === a || o === b || Math.hypot(o.x - q[0], o.y - q[1]) > o.p + 10) && ways.every(v => v.pts.every(u => Math.hypot(u[0] - q[0], u[1] - q[1]) > (v.w + 9) / 2 + 10)))) continue; links.push({ a: a.key, b: b.key, x: b.x, y: b.y, qx: c.qx, qy: c.qy, w: 9 }); ways.push({ pts, w: 9 }); break; } }
   // blind pockets, wherever there is ground to spare beside a room
   const pockets = []; for (const c of [...chain, ...army]) { c.sides = []; for (let t = 0; t < 60 && c.sides.length < (c.kind === 'chain' ? 3 : 1); t++) {
     const a = rnd() * 6.2832, l = 12 + 24 * rnd(), r = 4 + 4.5 * rnd(), b = (rnd() < 0.5 ? -1 : 1) * (8 + 14 * rnd()), e = (rnd() - 0.5) * 1.2 * l, C = Math.cos(a), S = Math.sin(a), d = c.r * 1.1 + l, m = c.r + (d - c.r) * 0.55, g = { x: c.x, y: c.y, qx: c.x + C * m - S * b, qy: c.y + S * m + C * b, ex: c.x + C * d - S * e, ey: c.y + S * d + C * e }, pts = [[g.ex, g.ey, r]]; for (let i = 0; i <= 12; i++) { const q = curve(g, i / 12); if (Math.hypot(q[0] - c.x, q[1] - c.y) > c.p - 6) pts.push(q); }
     if (Math.hypot(g.ex - c.x, g.ey - c.y) < c.p + r - 3 || (roof != null && g.ey - r < roof + 10) || !pts.every(q => { const R = (q[2] || 3) + 5; return Math.hypot(q[0], q[1]) > NEST + 5 + R && list.every(o => o === c || Math.hypot(o.x - q[0], o.y - q[1]) > o.p + R) && ways.every(w => w.pts.every(u => Math.hypot(u[0] - q[0], u[1] - q[1]) > w.w / 2 + R)) && pockets.every(o => Math.hypot(o.x - q[0], o.y - q[1]) > o.r + R + 3); })) continue; const s = { x: g.ex, y: g.ey, qx: g.qx, qy: g.qy, r, a, s: rnd() * 60 }; c.sides.push(s); pockets.push(s);
   } }
-  return { rooms, old, roof };
+  return { rooms, old, links, roof };
 }
 
 class Colony {
@@ -50,51 +56,72 @@ class Colony {
   brood(c) { return c.army ? [] : [...this.rooms.values()].filter(q => q.of === c.key && !q.hall && !q.army); }
   clear() { this.version++; this.rooms.clear(); this.homes.clear(); this.best.clear(); }
 
+  // Which rooms there ought to be, and how large. Digging them is up to the diggers; atOnce: a nest that was already here.
   // kinds: { name, army, need: how large a room its crowd could use }; halls: { k, by }
   update(dt, kinds, halls, atOnce) {
     if (!this.plan) return; const want = new Map(), last = Math.max(-1, ...kinds.filter(k => !k.army).map(k => CHAIN.indexOf(k.name))), needs = new Map(kinds.map(k => [k.name, k.need]));
     for (let i = 0; i <= last; i++) want.set('c' + i, { name: CHAIN[i], need: needs.get(CHAIN[i]) || 0 }); for (const k of kinds) if (k.army) want.set('a' + ARMY.indexOf(k.name), { name: k.name, need: k.need, army: true });
     const used = new Set(); for (const h of halls) { const i = CHAIN.indexOf(h.by), spot = ['h' + i, ...(i ? [] : ['h20']), ...Array.from({ length: Math.max(0, last) }, (_, j) => 'h' + (last - j))].find(s => !used.has(s) && this.plan.rooms.has(s)); if (spot && i <= last) { used.add(spot); want.set(spot, { name: '#' + h.k, hall: h.k, need: 99 }); } }
     for (const [spot, w] of want) {
-      const q = this.plan.rooms.get(spot); if (!q) continue; const key = w.hall ? w.name : spot; let c = this.rooms.get(key); if (c && c.spot !== spot) { this.rooms.delete(key); c = null; }
-      if (!c) { this.version++; this.rooms.set(key, c = { key, spot, name: w.name, kinds: w.hall ? [] : [w.name], hall: w.hall, army: !!w.army, x: q.x, y: q.y, qx: q.qx, qy: q.qy, ex: q.ex, ey: q.ey, of: q.of, w: q.w, seed: q.seed, full: q.r, r: 2, k: 0, len: Math.hypot(q.qx - q.x, q.qy - q.y) + Math.hypot(q.ex - q.qx, q.ey - q.qy), sides: (q.sides || []).map(s => ({ ...s, k: 0 })), gone: false }); if (!w.hall) this.homes.set(w.name, key); }
-      if (c.gone) { c.gone = false; this.version++; } const to = c.to = Math.max(this.best.get(key) || 0, clamp(w.need, q.r * 0.4, q.r)); this.best.set(key, to); // a room is never filled in again while its kind lives
-      c.r = atOnce ? to : c.k < 0.7 ? Math.min(c.r, 6) : c.r + clamp((to - c.r) * 0.5, -10, 10) * dt; c.k = atOnce ? 1 : Math.min(1, c.k + dt / (0.8 + c.len / 60)); // first the way there, then the room
+      const q = this.plan.rooms.get(spot); if (!q || (q.of && !want.has(q.of))) continue; const key = w.hall ? w.name : spot; let c = this.rooms.get(key); if (c && c.spot !== spot) { this.rooms.delete(key); c = null; }
+      if (!c) {
+        this.version++; this.rooms.set(key, c = { key, spot, name: w.name, kinds: w.hall ? [] : [w.name], hall: w.hall, army: !!w.army, x: q.x, y: q.y, qx: q.qx, qy: q.qy, ex: q.ex, ey: q.ey, of: q.of, w: q.w, seed: q.seed, full: q.r, form: q.form, r: 3, k: 0, dug: new Float32Array(WALL).fill(3), len: Math.hypot(q.qx - q.x, q.qy - q.y) + Math.hypot(q.ex - q.qx, q.ey - q.qy), sides: (q.sides || []).map(s => ({ ...s, k: 0, w: Math.min(6.5, s.r * 1.1), len: Math.hypot(s.qx - q.x, s.qy - q.y) + Math.hypot(s.x - s.qx, s.y - s.qy) })), gone: false }); if (!w.hall) this.homes.set(w.name, key);
+        for (const l of this.plan.links) if (l.a === key) c.sides.push({ ...l, link: l.b, r: 0, a: 0, s: q.seed * 9, k: 0, len: Math.hypot(l.qx - q.x, l.qy - q.y) + Math.hypot(l.x - l.qx, l.y - l.qy) }); const m = this.memory && this.memory.get(key); if (m) this.restore(c, m); else if (atOnce && !this.memory) c.k = 1;
+      }
+      if (c.gone) { c.gone = false; this.version++; } c.to = Math.max(this.best.get(key) || 0, clamp(w.need, q.r * 0.4, q.r)); this.best.set(key, c.to); // a room is never filled in again while its kind lives
+      if (atOnce && !this.memory) this.finish(c);
     }
-    const has = new Set([...want].map(([s, w]) => w.hall ? w.name : s)); for (const c of [...this.rooms.values()]) if (!has.has(c.key)) { if (!c.gone) { c.gone = true; this.version++; } c.r -= c.r * Math.min(1, dt * 1.2) + dt; c.k = Math.max(0, c.k - dt / 3); if (c.r < 1 || atOnce) { this.rooms.delete(c.key); if (!c.hall) this.homes.delete(c.name); this.best.delete(c.key); this.version++; } }
-    // How many pockets there are goes by how long the nest has stood, whether or not anyone was watching.
-    const all = [...this.rooms.values()].flatMap(c => c.gone ? [] : c.sides.map((s, i) => [c, s, i + rough(c.seed)])).sort((a, b) => a[2] - b[2]); let left = Math.floor(6 * Math.log2(1 + this.hours)); for (const [c, s] of all) { const on = left-- > 0 && c.r > c.full * 0.72; s.k = on ? atOnce ? 1 : Math.min(1, s.k + dt / 16) : atOnce ? 0 : Math.max(0, s.k - dt / 5); }
+    const has = new Set([...want].map(([s, w]) => w.hall ? w.name : s)); for (const c of [...this.rooms.values()]) if (!has.has(c.key)) { if (!c.gone) { c.gone = true; this.version++; } for (let i = 0; i < WALL; i++) c.dug[i] = Math.max(0, c.dug[i] - (c.dug[i] * 0.8 + 1) * dt); this.size(c); if (c.r < 5) c.k = Math.max(0, c.k - dt / 4); if (c.k <= 0 || atOnce) { this.rooms.delete(c.key); if (!c.hall) this.homes.delete(c.name); this.best.delete(c.key); this.version++; } }
+    // How many side ways there may be goes by how long the nest has stood, whether or not anyone was watching: a pocket now and then, and a way through to the neighbours.
+    const open = c => !c.gone && c.k >= 1 && c.r > c.full * 0.6, all = [...this.rooms.values()].flatMap(c => open(c) ? c.sides.map((s, i) => [c, s, i % 3 + rough(c.seed + i)]) : []).sort((a, b) => a[2] - b[2]), age = Math.log2(1 + this.hours); let left = Math.floor(6 * age), through = Math.floor(1.7 * age);
+    for (const [, s] of all) { const to = s.link && this.rooms.get(s.link); s.may = s.link ? !!to && open(to) && through-- > 0 : left-- > 0; if (atOnce && s.may && !this.memory) s.k = 1; }
   }
-  // a place on the tunnel, 0 at the room and 1 at the far end
-  along(c, f) { const [x, y] = curve(c, f); return { x, y }; }
-  wall(c, a) { return c.r * (1 + 0.07 * Math.sin(3 * a + c.seed) + 0.05 * Math.sin(5 * a - c.seed * 2) + 0.05 * Math.sin(2 * a + c.seed * 1.7)); }
+  // ---- digging
+  finish(c) { c.k = 1; for (let i = 0; i < WALL; i++) c.dug[i] = c.to * c.form[i]; this.size(c); }
+  size(c) { let sum = 0; for (let i = 0; i < WALL; i++) sum += c.dug[i]; c.r = sum / WALL; }
+  // a bite out of the wall in this direction. Says whether there was anything to take.
+  bite(c, a, by) { const at = ((a / 6.2832) % 1 + 1) % 1 * WALL; let took = false; for (let k = -3; k <= 3; k++) { const i = (Math.round(at) + k + WALL * 2) % WALL, d = Math.round(at) + k - at, to = c.to * c.form[i]; if (c.dug[i] < to) { c.dug[i] = Math.min(to, c.dug[i] + by * Math.exp(-d * d / 2.2)); took = true; } } if (took) this.size(c); return took; }
+  // how much is still to be dug, as an average all the way round; and where the most of it is, of a few places tried
+  rest(c) { let sum = 0; for (let i = 0; i < WALL; i++) sum += Math.max(0, c.to * c.form[i] - c.dug[i]); return sum / WALL; }
+  face(c, near) { let best = 0, most = -Infinity; for (let t = 0; t < 7; t++) { const i = Math.floor(Math.random() * WALL), a = i / WALL * 6.2832, d = near === undefined ? 0 : Math.abs(Math.atan2(Math.sin(a - near), Math.cos(a - near))), v = c.to * c.form[i] - c.dug[i] - d * 2.5; if (v > most) { most = v; best = a; } } return best + (Math.random() - 0.5) * 0.12; }
+  // the same work, done while nobody was looking: this many seconds of it
+  pass(seconds) { for (const c of this.rooms.values()) { if (c.gone) continue; let left = seconds; if (c.k < 1) { const need = (1 - c.k) * c.len / 5; const t = Math.min(left, need); c.k = t >= need ? 1 : c.k + t * 5 / c.len; left -= t; } if (c.k >= 1 && left > 0) { const by = left * 0.12; for (let i = 0; i < WALL; i++) c.dug[i] = Math.min(Math.max(c.dug[i], c.to * c.form[i]), c.dug[i] + by * (0.8 + 0.4 * rough(i, c.seed))); this.size(c); } for (const s of c.sides) if (s.may && s.k < 1) s.k = Math.min(1, s.k + left * 1.5 / s.len); } }
+  // the wall in this direction, as far as it has been dug
+  wall(c, a) { const t = ((a / 6.2832) % 1 + 1) % 1 * WALL, i = Math.floor(t) % WALL, f = t - Math.floor(t), d = c.dug, p = d[(i + WALL - 1) % WALL], q = d[i], u = d[(i + 1) % WALL], v = d[(i + 2) % WALL]; return q + 0.5 * f * (u - p + f * (2 * p - 5 * q + 4 * u - v + f * (3 * (q - u) + v - p))); }
 
-  // ---- remembered between visits: only how large each room has been, since where it is never changes
-  keep() { return JSON.stringify({ v: 3, map: this.key, r: [...this.best].map(([k, r]) => [k, Math.round(r)]) }); }
-  recall(text) { let v; try { v = JSON.parse(text); } catch (e) { } if (!v || v.v !== 3 || v.map !== this.key || !Array.isArray(v.r)) return false; for (const q of v.r) if (Array.isArray(q) && typeof q[0] === 'string' && typeof q[1] === 'number' && isFinite(q[1])) this.best.set(q[0], clamp(q[1], 0, 90)); return true; }
+  // ---- remembered between visits: how far every room, tunnel and pocket has got. Where they are never changes.
+  keep() { return JSON.stringify({ v: 4, map: this.key, at: Date.now(), r: [...this.rooms.values()].filter(c => !c.gone).map(c => [c.key, Math.round(c.to), +c.k.toFixed(3), [...c.dug].map(d => Math.round(d)).join(' '), c.sides.map(s => +s.k.toFixed(2)).join(' ')]) }); }
+  recall(text) {
+    this.memory = null; let v; try { v = JSON.parse(text); } catch (e) { } if (!v || v.v !== 4 || v.map !== this.key || !Array.isArray(v.r) || !(v.at > 0)) return 0; const memory = new Map(), ok = q => typeof q === 'number' && isFinite(q);
+    for (const q of v.r) if (Array.isArray(q) && typeof q[0] === 'string' && ok(q[1]) && ok(q[2]) && typeof q[3] === 'string' && typeof q[4] === 'string') memory.set(q[0], { to: clamp(q[1], 0, 90), k: clamp(q[2], 0, 1), dug: q[3].split(' ').map(Number), sides: q[4].split(' ').map(Number) }); if (!memory.size) return 0; this.memory = memory; return Math.max(1, (Date.now() - v.at) / 1000);
+  }
+  restore(c, m) { this.best.set(c.key, m.to); c.k = m.k; if (m.dug.length === WALL && m.dug.every(d => isFinite(d) && d >= 0)) for (let i = 0; i < WALL; i++) c.dug[i] = Math.min(m.dug[i], c.full * c.form[i]); this.size(c); c.sides.forEach((s, i) => { if (m.sides[i] > 0) s.k = Math.min(1, m.sides[i]); }); }
 
   // ---- the dug-out floor of it all
   // R: the part of the map that is wanted
   draw(x, colour, fine, edge = 0, R = null) {
-    const in_ = (x, y, r) => !R || (x + r > R.x && y + r > R.y && x - r < R.x + R.w && y - r < R.y + R.h);
-    x.fillStyle = x.strokeStyle = colour; x.lineCap = 'round'; x.lineJoin = 'round'; const part = (c, k) => { const { x: ax, y: ay, qx, qy, ex, ey } = c; x.beginPath(); x.moveTo(ex, ey); x.quadraticCurveTo(ex + (qx - ex) * k, ey + (qy - ey) * k, (1 - k) * (1 - k) * ex + 2 * (1 - k) * k * qx + k * k * ax, (1 - k) * (1 - k) * ey + 2 * (1 - k) * k * qy + k * k * ay); x.stroke(); };
+    const in_ = (x, y, r) => !R || (x + r > R.x && y + r > R.y && x - r < R.x + R.w && y - r < R.y + R.h); x.fillStyle = x.strokeStyle = colour; x.lineCap = 'round'; x.lineJoin = 'round';
     if (this.side != null) { x.lineWidth = 17 + edge * 2; x.beginPath(); x.moveTo(0, -NEST * 0.8); x.bezierCurveTo(9, -NEST * 1.2, -9, this.side + 30, 0, this.side - 6); x.stroke(); }
-    for (const c of this.rooms.values()) { if (!in_((c.x + c.ex) / 2, (c.y + c.ey) / 2, c.len * 0.6 + 90)) continue; if (c.k > 0.01) { x.lineWidth = c.w + edge * 2; part(c, ease(c.k)); }
-      for (const s of c.sides) if (s.k > 0.02) { const e = ease(s.k); x.lineWidth = Math.min(6.5, s.r * 1.1) + edge * 2; part({ x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y }, e); if (e > 0.7) { const r = s.r * ease((e - 0.7) / 0.3); x.beginPath(); x.ellipse(s.x, s.y, r * 1.15 + edge, r * 0.9 + edge, s.a + 0.6, 0, 6.2832); x.fill(); } } }
-    x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * 6.2832, r = NEST * (1 + 0.012 * Math.sin(3 * a + 1) + 0.01 * Math.sin(7 * a)) + edge; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill();
-    for (const c of this.rooms.values()) if (c.k > 0.6 && in_(c.x, c.y, c.r * 1.3 + 8)) { x.beginPath(); const n = fine ? 140 : 48; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, r = this.wall(c, a) * 1.05 + 2 + edge; x.lineTo(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r); } x.fill(); }
+    for (const c of this.rooms.values()) { if (!in_((c.x + c.ex) / 2, (c.y + c.ey) / 2, c.len * 0.6 + 90) && !c.sides.some(s => s.k > 0 && in_((c.x + s.x) / 2, (c.y + s.y) / 2, s.len * 0.6 + 20))) continue; const m = c.of && this.rooms.get(c.of);
+      if (c.k > 0.005) this.tube(x, c, c.w * (0.62 + 0.38 * Math.min(1, c.r / c.full)), c.k, edge, m ? m.r : NEST, c.r, c.seed);
+      for (const s of c.sides) if (s.k > 0.01) { const o = s.link && this.rooms.get(s.link); this.tube(x, { x: s.x, y: s.y, qx: s.qx, qy: s.qy, ex: c.x, ey: c.y, len: s.len }, s.w, s.k, edge, c.r, o ? o.r : 0, s.s); if (!s.link && s.k > 0.7) { const r = s.r * ease((s.k - 0.7) / 0.3); x.beginPath(); x.ellipse(s.x, s.y, r * 1.15 + edge, r * 0.9 + edge, s.a + 0.6, 0, 6.2832); x.fill(); } } }
+    x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * 6.2832, r = NEST * (1 + 0.02 * Math.sin(3 * a + 1) + 0.014 * Math.sin(7 * a) + 0.012 * Math.sin(4 * a + 2)) + edge; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill();
+    for (const c of this.rooms.values()) if (c.k >= 0.97 && in_(c.x, c.y, c.full * 1.3 + 8)) { x.beginPath(); const n = fine ? 160 : 64; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832, r = this.wall(c, a) * 1.05 + 2 + edge + (fine ? 0.35 * Math.sin(a * 37 + c.seed) + 0.25 * Math.sin(a * 61) : 0); x.lineTo(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r); } x.fill(); }
+  }
+  // A tunnel, dug from the far end of c towards c itself, and so far (k). Uneven along its length, and wider at the mouths.
+  tube(x, c, w, k, edge, from, to, seed) {
+    const n = Math.max(5, Math.ceil(c.len * k / 9)), L = [], P = []; for (let i = 0; i <= n; i++) { const f = 1 - k * i / n, g = 1 - f, dx = 2 * g * (c.qx - c.x) + 2 * f * (c.ex - c.qx), dy = 2 * g * (c.qy - c.y) + 2 * f * (c.ey - c.qy), l = Math.hypot(dx, dy) || 1, [X, Y] = curve(c, f), d = f * c.len, u = (d - to) / w, v = (c.len - d - from) / w, h = w / 2 * (1 + 0.13 * Math.sin(d * 0.11 + seed * 5) + 0.09 * Math.sin(d * 0.23 + seed * 9) + 0.75 * Math.exp(-u * u) * (to > 6 ? 1 : 0) + 0.75 * Math.exp(-v * v)) + edge; L.push([X - dy / l * h, Y + dx / l * h]); P.push([X + dy / l * h, Y - dx / l * h]); if (i === n) { x.beginPath(); x.arc(X, Y, h, 0, 6.2832); x.fill(); } }
+    x.beginPath(); for (const [a, b] of L) x.lineTo(a, b); for (let i = P.length - 1; i >= 0; i--) x.lineTo(...P[i]); x.fill();
   }
   // the ways across open ground
-  trod(x, ways, colour, edge = 0) {
-    x.fillStyle = x.strokeStyle = colour; x.lineCap = x.lineJoin = 'round';
-    for (const l of ways) { // a trodden way winds off and wears thin
-      const n = 22, last = Math.max(1, Math.round(n * l.k)); let [px, py] = [l.x, l.y]; for (let i = 1; i <= last; i++) { const f = Math.min(l.k, i / n), g = 1 - f, X = g * g * l.x + 2 * g * f * l.qx + f * f * l.ex, Y = g * g * l.y + 2 * g * f * l.qy + f * f * l.ey; x.lineWidth = Math.max(0.5, l.w * (1 - 0.72 * f) * Math.min(1, l.k * 2)) + edge * 2; x.beginPath(); x.moveTo(px, py); x.lineTo(X, Y); x.stroke(); px = X; py = Y; }
-    }
+  // l.wear: how worn each stretch of it is, 0 to 1; shade(k) gives the colour for that
+  trod(x, l, shade, edge = 0) {
+    x.lineCap = x.lineJoin = 'round'; const n = l.wear.length, at = i => { const [X, Y] = curve(l, 1 - i / n), a = 2.2 * Math.sin(i * 1.9 + l.lean * 40); return [X + a * 0.7, Y + a * 0.5]; }; for (let i = 0; i < n; i++) { const k = l.wear[i]; if (k <= 0.02) continue; const [ax, ay] = at(i), [bx, by] = at(i + 1); x.strokeStyle = shade(k); x.lineWidth = 2 + 6.5 * k * (1 - 0.35 * i / n) + edge * 2; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
   }
   // round the rooms, a pair of eggs for every twin upgrade; and in the pockets what has been put by: pupae in some, crumbs of meat in others, nothing in the rest
   stores(x, pale, twins) {
-    x.fillStyle = pale; for (const c of this.rooms.values()) { const n = c.hall || c.gone || c.r < 9 ? 0 : Math.min(12, twins(c.name), Math.floor(c.r * 0.42)); if (!n) continue; const mouths = [c, ...[...this.rooms.values()].filter(q => q.of === c.key)].map(q => q === c ? curve(c, Math.min(0.5, c.r / Math.max(1, c.len))) : curve(q, 1 - Math.min(0.5, c.r / Math.max(1, q.len)))).concat(c.sides.filter(s => s.k > 0).map(s => { const a = Math.atan2(s.qy - c.y, s.qx - c.x); return [c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r]; }));
+    x.fillStyle = pale; for (const c of this.rooms.values()) { const n = c.hall || c.gone || c.r < 16 ? 0 : Math.min(12, twins(c.name), Math.floor(c.r * 0.42)); if (!n) continue; const mouths = [c, ...[...this.rooms.values()].filter(q => q.of === c.key)].map(q => q === c ? curve(c, Math.min(0.5, c.r / Math.max(1, c.len))) : curve(q, 1 - Math.min(0.5, c.r / Math.max(1, q.len)))).concat(c.sides.filter(s => s.k > 0).map(s => { const a = Math.atan2(s.qy - c.y, s.qx - c.x); return [c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r]; }));
       for (let i = 0, put = 0; i < 40 && put < n; i++) { const a = c.seed * 1.7 + i * 11.5 / c.r, r = this.wall(c, a) * 1.05 + 2, X = c.x + Math.cos(a) * r, Y = c.y + Math.sin(a) * r; if (i * 11.5 / c.r > 6.1 || mouths.some(m => Math.hypot(X - m[0], Y - m[1]) < c.w * 0.5 + 8)) continue; put++; for (const s of [-1, 1]) { x.beginPath(); x.ellipse(X - Math.sin(a) * 2.4 * s, Y + Math.cos(a) * 2.4 * s, 2.5, 1.9, a, 0, 6.2832); x.fill(); } } }
-    for (const c of this.rooms.values()) for (const g of c.sides) if (g.k >= 1) { const what = rough(g.s, 9), n = 2 + Math.floor(rough(g.s, 11) * 3); if (what > 0.62) continue; for (let i = 0; i < n; i++) { const a = i * 2.4 + g.s, r = g.r * 0.44; x.beginPath(); what < 0.36 ? x.ellipse(g.x + Math.cos(a) * r, g.y + Math.sin(a) * r, g.r * 0.36, g.r * 0.21, a * 1.7, 0, 6.2832) : x.arc(g.x + Math.cos(a) * r, g.y + Math.sin(a) * r, g.r * (0.16 + 0.1 * rough(i, g.s)), 0, 6.2832); x.fill(); } }
+    for (const c of this.rooms.values()) for (const g of c.sides) if (g.k >= 1 && !g.link) { const what = rough(g.s, 9), n = 2 + Math.floor(rough(g.s, 11) * 3); if (what > 0.62) continue; for (let i = 0; i < n; i++) { const a = i * 2.4 + g.s, r = g.r * 0.44; x.beginPath(); what < 0.36 ? x.ellipse(g.x + Math.cos(a) * r, g.y + Math.sin(a) * r, g.r * 0.36, g.r * 0.21, a * 1.7, 0, 6.2832) : x.arc(g.x + Math.cos(a) * r, g.y + Math.sin(a) * r, g.r * (0.16 + 0.1 * rough(i, g.s)), 0, 6.2832); x.fill(); } }
   }
 }
