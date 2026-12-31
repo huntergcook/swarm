@@ -16,9 +16,9 @@ uniform vec4 uSalt;
 uniform vec4 uLand;       // the border: half width, half height, and whether these are soldiers who walk it
 uniform vec3 uCam;        // the point in the middle of the screen, and the zoom
 uniform vec2 uView, uHome, uGuard;
-uniform float uT, uDpr, uSize, uBox, uFront, uFade, uCarry, uEgg;
+uniform float uT, uDpr, uSize, uBox, uFront, uFade, uCarry, uEgg, uCount, uPack;
 uniform int uFirst;
-out vec3 vH; out float vWhite, vLoad;
+out vec3 vH; out float vWhite, vLoad, vTone;
 
 float ease(float k) { k = clamp(k, 0., 1.); return k * k * (3. - 2. * k); }
 // two lanes along a curve: out on one side, back on the other
@@ -27,7 +27,7 @@ vec2 lane(vec2 a, vec2 c, vec2 b, float t, vec4 s, float speed, float wide) {
   vec2 d = 2. * g * (c - a) + 2. * f * (b - c); d = vec2(-d.y, d.x) / max(length(d), 1e-3);
   return g * g * a + 2. * g * f * c + f * f * b + d * ((o * 2. - 1.) * (1.5 + uSize * .45) + (s.y - .5) * wide + 2.5 * sin(f * 17. + s.y * 3.));
 }
-vec2 place(float t, vec4 s) {
+vec2 place(float t, vec4 s, float id) {
   float ph = s.y * 6.28318, way = s.z < .84 ? 1. : -1., quick = .6 + .8 * fract(s.z * 3.7), pace = (13. + uSize * 1.3) * quick; vec2 p;
   if (uLand.z > 0. && s.w >= .14 && s.w < .66) { // soldiers, round the border
     float b = ph + way * t * pace * .9 / max(uLand.x, 1.), R = 1. + .05 * sin(b * 5. + uT * .2) + .03 * sin(b * 9. - uT * .13);
@@ -37,6 +37,10 @@ vec2 place(float t, vec4 s) {
     float r = uRoom.z * sqrt(s.x) * (.88 + .12 * fract(s.w * 5.31)), a = ph + way * t * pace / (r + 9.); r *= 1. + .07 * sin(3. * a + uRoom.w) + .05 * sin(5. * a - uRoom.w * 2.);
     vec2 q = vec2(cos(a), sin(a)) * r, k = q * 6. / max(uRoom.z, 1.); p = uRoom.xy + q + uRoom.z * .075 * vec2(sin(k.y * 1.3 + t * .5) + sin(k.x * .8 + k.y - t * .37), cos(k.x * 1.2 - t * .43) + sin(k.y * .9 - k.x * .7 + t * .31));
     p += uSize * .4 * vec2(sin(t * 2.3 + ph * 5.), cos(t * 1.9 + ph * 9.));
+    if (uPack > 0.) { // bugs you can tell apart stand shoulder to shoulder and shuffle about, instead of piling up at random
+      float n = max(uCount, 1.), e = sqrt((id + .5) / n), b = id * 2.399963 + .3 * sin(t * .09 + uRoom.w), R = uRoom.z * e * (1. + .07 * sin(3. * b + uRoom.w) + .05 * sin(5. * b - uRoom.w * 2.)), step_ = uRoom.z * 1.77 / sqrt(n), w = .55 + .7 * s.x;
+      p = mix(p, uRoom.xy + vec2(cos(b), sin(b)) * R + min(step_ * .55, uSize) * vec2(sin(t * w + ph) + .4 * sin(t * w * 2.3 + ph * 3.), cos(t * w * 1.13 + ph * 2.) + .4 * cos(t * w * 1.9 + ph * 5.)), uPack);
+    }
   }
   if (s.w < .07) { float b = ph * 3. + way * t * 1.3; p = mix(p, uRaid.xy + uRaid.z * (.2 + 1.15 * sqrt(s.x)) * vec2(cos(b), sin(b)), ease(uRaid.w * 1.7 - s.y * .7)); }
   else if (s.w < .14 && uLand.z < .5) { vec4 T = uTrail[int(min((s.w - .07) * 42.8, 2.))]; p = mix(p, lane(uHome, (uHome + T.xy) * .5, T.xy, t, s, 34. + uSize * 2.5, 4. + uSize), ease(T.z * 1.7 - s.x * .7)); }
@@ -45,12 +49,12 @@ vec2 place(float t, vec4 s) {
 }
 void main() {
   vec4 s = fract(aS + uSalt); float id = float(gl_VertexID - uFirst);
-  vec2 p = place(uT, s), d = place(uT + .05, s) - p;
+  vec2 p = place(uT, s, id), d = place(uT + .05, s, id) - p;
   // the newest grow in where they stand, or run out from the egg if they were just hatched
   float born = clamp((uFront - id) / (uFront * .3 + 50.), 0., 1.), o = mix(1., 1. - (1. - born) * (1. - born), uEgg); if (born < 1.) d = mix(p - uHome, d, mix(1., born * born, uEgg)); p = mix(uHome, p, o);
   vec2 c = p - uHome; float far = max(length(c), 1.), w = exp(-pow((far - uRing.x) / uRing.y, 2.)); p += c / far * w * uRing.z;
   float l = max(length(d), 1e-5), scale = uFade * min(1., born * 6.);
-  vH = vec3(d / l, floor(fract(uT * (13. + uSize * 1.3) * .75 / max(uSize, .6) + s.y * 7.) * 4.)); vWhite = w * uRing.w;
+  vH = vec3(d / l, floor(fract(uT * (13. + uSize * 1.3) * .75 / max(uSize, .6) + s.y * 7.) * 4.)); vWhite = w * uRing.w; vTone = fract(s.z * 19.7 + s.x * 5.1);
   // what is carried home: from the foraging lines by everyone, along the path by drones
   float line = s.w >= .07 && s.w < .14 && uLand.z < .5 && s.z >= .5 ? uTrail[int(min((s.w - .07) * 42.8, 2.))].z : 0.; vLoad = line > .6 || (uCarry > .5 && s.w >= .14 && s.w < .4 && s.z < .5) ? 1. : 0.;
   vec2 at = ((p - uCam.xy) * uCam.z) / uView * 2.; gl_Position = vec4(at.x * uGuard.x, -at.y * uGuard.y, 0., 1.);
@@ -58,7 +62,7 @@ void main() {
 }`;
 const DUST_HEAD = `#version 300 es
 precision mediump float;
-in vec3 vH; in float vWhite, vLoad; out vec4 o;
+in vec3 vH; in float vWhite, vLoad, vTone; out vec4 o;
 uniform sampler2D uTex; uniform float uPx, uGain, uHalo; uniform vec3 uGround;
 vec2 turned() { vec2 d = gl_PointCoord - .5; return vec2(d.x * vH.x + d.y * vH.y, d.y * vH.x - d.x * vH.y); }
 const vec3 INK = vec3(.090, .075, .102);
@@ -75,7 +79,9 @@ const DUST_SPRITE = DUST_HEAD + `void main() {
 const DUST_SPECK = DUST_HEAD + `void main() {
   vec2 q = turned() * uPx; float s = uPx * .5, half_ = s * .56, waist = s * (.30 - .10 * cos(q.x / half_ * 3.1));
   float d = length(vec2(max(abs(q.x) - half_, 0.), q.y)) - max(waist, .55); float a = clamp(.5 - d, 0., 1.);
-  vec3 c = mix(INK, vec3(1.), clamp(vWhite + vLoad * step(half_ * .35, q.x), 0., 1.)); if (a < .02) discard; o = vec4(c * a, a);
+  // no two are quite the same black, so a heap of them still looks like a heap of bugs
+  vec3 c = mix(mix(INK, uGround, .42 * vTone * vTone * clamp(1.6 - uPx * .08, 0., 1.)), vec3(1.), clamp(vWhite + vLoad * step(half_ * .35, q.x), 0., 1.)); o = vec4(c * a, a);
+  float rim = clamp(1.5 - d, 0., 1.) * uHalo * (1. - a); o += vec4(uGround * rim, rim); if (o.a < .02) discard;
 }`;
 
 class Dust {
@@ -133,7 +139,7 @@ class Dust {
         gl.uniform4f(u.uRing, wave ? wave.r : -999, wave ? wave.w : 1, wave ? wave.push : 0, wave ? wave.white : 0); gl.uniform3fv(u.uGround, f.floorRGB());
       }
       gl.uniform4f(u.uRoom, f.hx + c.x, f.hy + c.y, c.r, c.seed); gl.uniform4f(u.uPath, f.hx + c.qx, f.hy + c.qy, f.hx + c.ex, f.hy + c.ey); gl.uniform4f(u.uLand, f.landX, f.landY, g.army ? 1 : 0, 0); gl.uniform1f(u.uCarry, g.makes === 'meat' ? 1 : 0); gl.uniform1f(u.uFade, fade);
-      gl.uniform4fv(u.uSalt, this.salt(g.name)); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); gl.uniform1f(u.uHalo, size > 12 ? 2.6 : 0); gl.uniform1f(u.uFront, g.front); gl.uniform1i(u.uFirst, first);
+      gl.uniform4fv(u.uSalt, this.salt(g.name)); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); gl.uniform1f(u.uHalo, k ? 2.6 * clamp((size - 6) / 5, 0, 1) : 0.6 * clamp((box * size * f.dpr - 3.5) / 5, 0, 1)); gl.uniform1f(u.uCount, n); gl.uniform1f(u.uPack, g.army ? 0 : clamp((g.size - 4) / 4, 0, 1)); gl.uniform1f(u.uFront, g.front); gl.uniform1i(u.uFirst, first);
 gl.uniform1f(u.uEgg, g.hatch > 0 || f.flood ? 1 : 0);
       if (k) gl.bindTexture(gl.TEXTURE_2D, k.tex); gl.drawArrays(gl.POINTS, first, n); this.drawn += n; first = (first + n) % Math.max(1, this.seeds - 1);
     }

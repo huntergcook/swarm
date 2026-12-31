@@ -11,18 +11,23 @@ class Colony {
   // wants: { name, area (ground its crowd needs), makes, army }; lx, ly: half the land; nest: radius kept clear round the egg
   // at once: skip the oozing, for a nest that was already there when the page opened
   update(dt, wants, lx, ly, nest, atOnce) {
-    this.t += dt; this.nest = nest; this.lx = lx; this.ly = ly; const { rooms } = this, names = new Set(wants.map(w => w.name)), gap = Math.max(7, Math.min(lx, ly) * 0.055);
-    const free = Math.PI * lx * ly * 0.93 - Math.PI * nest * nest, all = wants.reduce((a, w) => a + w.area, 0), k = Math.sqrt(Math.min(1, free * 0.6 / Math.max(1, all)));
+    this.t += dt; this.nest = nest; this.lx = lx; this.ly = ly; const { rooms } = this, names = new Set(wants.map(w => w.name)), gap = Math.max(5, Math.min(lx, ly) * 0.055 * Math.min(1, 9 / (wants.length + 1)));
+    const free = Math.PI * lx * ly * 0.93 - Math.PI * nest * nest, all = wants.reduce((a, w) => a + w.area, 0), k = Math.sqrt(Math.min(1, free * 0.7 / Math.max(1, all)));
+    const most = Math.min(Math.min(lx, ly) * 0.74, (Math.max(lx, ly) * 0.97 - nest) * 0.72); // no chamber so wide that it buries the egg
+    const full = Math.min(1, Math.max(0, all / free * 2.2 - 0.5));
     for (const w of wants) {
       let c = rooms.get(w.name);
       if (!c) { // a new kind digs next to what it feeds
         const by = rooms.get(w.makes), a = by ? Math.atan2(by.y, by.x) + (Math.random() - 0.5) * 1.2 : w.army ? Math.random() * 6.283 : Math.PI, d = by ? Math.hypot(by.x, by.y) + by.r : w.army ? Math.min(lx, ly) * 0.8 : nest; rooms.set(w.name, c = { name: w.name, x: Math.cos(a) * d, y: Math.sin(a) * d, r: 2, seed: Math.random() * 6.283 });
       }
-      c.army = w.army; c.makes = w.makes; c.gone = false; c.to = Math.max(9, Math.sqrt(w.area / Math.PI) * k); c.r = atOnce ? c.to : c.r + (c.to - c.r) * Math.min(1, dt * 1.4);
+      c.army = w.army; c.makes = w.makes; c.gone = false; c.to = Math.max(9, Math.min(most, Math.sqrt(w.area / Math.PI) * k)); c.r = atOnce ? c.to : c.r + (c.to - c.r) * Math.min(1, dt * 1.4);
     }
     for (const c of rooms.values()) if (!names.has(c.name)) { c.r -= c.r * Math.min(1, dt * 1.5) + dt; if (c.r < 1) rooms.delete(c.name); }
 
-    const list = [...rooms.values()], f = Math.min(1, dt * 60); for (const c of list) { c.wx = c.x; c.wy = c.y; }
+    // a packed nest can never please every chamber, so it settles for what it has until something has really changed
+    const list = [...rooms.values()], f = Math.min(1, dt * 60), key = lx + ly + nest * 2; if (list.length !== this.count || Math.abs(key / (this.key || 1) - 1) > 0.03 || list.some(c => Math.abs(c.to / (c.was || 1) - 1) > 0.08)) { this.count = list.length; this.key = key; this.heat = 1; for (const c of list) c.was = c.to; }
+    this.heat = atOnce ? 0 : this.heat * Math.exp(-dt / 2.5); if (!atOnce && this.heat < 0.03) { for (const c of list) { c.vx = c.vy = 0; this.tread(c, gap); } return; }
+    for (const c of list) { c.wx = c.x; c.wy = c.y; }
     for (let turn = 0; turn < 4; turn++) {
       for (const c of list) {
         const mate = !c.army && rooms.get(c.makes); if (mate) { const dx = mate.x - c.x, dy = mate.y - c.y, d = Math.hypot(dx, dy) || 1, over = d - (c.r + mate.r + gap * 1.6); if (over > 0) { const p = Math.min(over, 60) * 0.008 * f; c.x += dx / d * p; c.y += dy / d * p; mate.x -= dx / d * p * 0.4; mate.y -= dy / d * p * 0.4; } }
@@ -30,7 +35,9 @@ class Colony {
         else { const d = Math.hypot(c.x / lx, c.y / ly) || 1; c.x += c.x / d * 0.006 * f; c.y += c.y / d * 0.006 * f; }
       }
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        const a = list[i], b = list[j], dx = b.x - a.x, dy = b.y - a.y, room = a.r + b.r + gap, d = Math.hypot(dx, dy) || 0.01; if (d < room) { const p = (room - d) * 0.13 * f, wa = b.r / (a.r + b.r); a.x -= dx / d * p * wa * 2; a.y -= dy / d * p * wa * 2; b.x += dx / d * p * (1 - wa) * 2; b.y += dy / d * p * (1 - wa) * 2; }
+        const a = list[i], b = list[j], dx = b.x - a.x, dy = b.y - a.y, room = a.r + b.r + gap, d = Math.hypot(dx, dy) || 0.01;
+        if (full > 0 && d < room * 1.7) { const p = (room * 1.7 - d) * 0.022 * full * f; a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; } // a crowded nest spreads out into whatever room is left
+        if (d < room) { const p = (room - d) * 0.13 * f, wa = b.r / (a.r + b.r); a.x -= dx / d * p * wa * 2; a.y -= dy / d * p * wa * 2; b.x += dx / d * p * (1 - wa) * 2; b.y += dy / d * p * (1 - wa) * 2; }
       }
       for (const c of list) {
         const d = Math.hypot(c.x, c.y) || 0.01, near = nest + c.r + gap; if (d < near) { const p = (near - d) * 0.25 * f; c.x += c.x / d * p; c.y += c.y / d * p; }
@@ -38,7 +45,7 @@ class Colony {
       }
     }
     // chambers ooze, they never jump; and once things fit, they lie still
-    if (atOnce) for (const c of list) c.vx = c.vy = 0; else for (const c of list) { const dx = c.x - c.wx, dy = c.y - c.wy, d = Math.hypot(dx, dy), most = (d > 3 && c.r < 12 ? 400 : 34) * dt, move = d < 0.05 * dt * 60 ? 0 : Math.min(1, most / (d || 1)) * 0.6; c.vx = (c.vx || 0) * 0.86 + dx * move * 0.14; c.vy = (c.vy || 0) * 0.86 + dy * move * 0.14; c.x = c.wx + c.vx; c.y = c.wy + c.vy; }
+    if (atOnce) for (const c of list) c.vx = c.vy = 0; else for (const c of list) { const dx = c.x - c.wx, dy = c.y - c.wy, d = Math.hypot(dx, dy), fast = (d > 3 && c.r < 12 ? 400 : 34) * dt, move = d < 0.05 * dt * 60 ? 0 : Math.min(1, fast / (d || 1)) * 0.6 * Math.min(1, this.heat * 2); c.vx = (c.vx || 0) * 0.86 + dx * move * 0.14; c.vy = (c.vy || 0) * 0.86 + dy * move * 0.14; c.x = c.wx + c.vx; c.y = c.wy + c.vy; }
     for (const c of list) { if (atOnce) c.qx = undefined; this.tread(c, gap); }
   }
 

@@ -22,7 +22,7 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 
 Also new: adaptations (one of three perks at a million meat and every thousandfold after), a choice of three worlds when you ascend, and creatures and upgrades that can buy themselves.
 
-The crowd grows for as long as every frame arrives on time and thins out when they do not, so a fast machine shows more bugs than a slow one. Without WebGL 2 a smaller crowd is drawn on a plain canvas. The number on screen is in the menu.
+There is one bug on screen for each one in the swarm until the ground fills up. After that the view pulls back as numbers grow, and five times as many in the swarm is about twice as many on screen. The crowd grows for as long as every frame arrives on time and thins out when they do not, so a fast machine shows more bugs than a slow one. Without WebGL 2 a smaller crowd is drawn on a plain canvas. The number on screen is in the menu.
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
 

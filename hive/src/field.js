@@ -1,19 +1,22 @@
 // The swarm on screen. One flat colour, black bugs, and one rule: black eats white.
 // It is a picture of the game, not a way to play it: the swarm forages and hunts by itself,
 // and nothing that happens here changes a number.
-// The biggest kind you own is drawn largest and every older kind half the size of the next,
-// so each new creature pulls the view back and turns yesterday's giants into ants.
+// One bug on screen for each one you own, until the ground is full. Then the view pulls back a
+// little for every one hatched, until the newest kind is so small and so many that a bigger one
+// takes its place, and yesterday's giants are ants.
 // Zoom in and it runs the other way: ants become giants, and time slows so you can watch them.
 
 const GROUNDS = ['#f2b632', '#ef8a3e', '#ea6f5c', '#e0769f', '#ab84da', '#7896ec', '#4baada', '#37b5a2', '#72bb58', '#bccd3f'];
 const WILDS = ['#dfa01f', '#dc7528', '#d55946', '#cc608b', '#966cc9', '#6281dc', '#3696c7', '#26a08d', '#5ea644', '#a6b82e']; // the same earth a shade darker: dug out, or past the border
-const INK = '#17131a', PALE = '#fff', STEP = 0.5, TAU = Math.PI * 2;
+const INK = '#17131a', PALE = '#fff', STEP = 0.42, TAU = Math.PI * 2;
 // bugs with a mind of their own, by age of the kind: with the crowd drawn by the graphics card, and without
-const CAPS = { chain: [15, 56, 150], army: [6, 18] }, CAPS_ALONE = { chain: [15, 52, 190, 420, 800], army: [6, 18, 60] };
-// the crowd: how much of the ground each kind may cover, from the third newest on
-const cover = (age, army) => (army ? 0.45 : 1) * (age === 2 ? 0.07 : age === 3 ? 0.1 : age === 4 ? 0.13 : 0.145 * Math.pow(0.87, age - 5));
-const SPECK = 2.9; // the least a bug is drawn, however old its kind
-const inkOf = (size) => size >= 7 ? 0.13 * size * size : Math.max(1.6, 0.27 * size * size);
+const CAPS = { chain: [40, 90, 130], army: [8, 18] }, CAPS_ALONE = { chain: [40, 120, 260, 420, 700], army: [8, 24, 60] };
+// one for one up to here; past it, twice as many on screen for every five times as many in the swarm
+const EACH = 500, due = (count, laps) => count <= EACH ? count : EACH * Math.pow(10, Math.min(12, (laps - Math.log10(EACH)) * 0.42));
+// how the ground is shared out when there is not enough of it, by age of the kind
+const slice = (age, army) => (army ? 0.4 : 1) * (age < 2 ? 0.3 : age === 2 ? 0.27 : 0.23 * Math.pow(0.86, age - 3));
+// the ground one bug takes when they stand shoulder to shoulder
+const foot = (size) => size >= 7 ? 0.34 * size * size : Math.max(1.4, 0.33 * size * size);
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const turnTo = (a, b, f) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU; return a + d * f; };
@@ -36,28 +39,34 @@ class Field {
 
   resize(w, h, dpr, top, bottom) {
     this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = this.fv.width = W; this.cv.height = this.fv.height = H; }
-    if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } const free = Math.max(150, h - top - bottom); this.hx = w / 2; this.hy = top + free / 2; this.rx = w / 2 - 14; this.ry = free / 2 - 6; this.big = clamp(Math.min(w, free) * 0.155, 38, 100); this.roomy = clamp(w * h / 330000, 0.7, 2.4);
+    if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } const free = Math.max(150, h - top - bottom); this.hx = w / 2; this.hy = top + free / 2; this.rx = w / 2 - 14; this.ry = free / 2 - 6; this.speck = this.speck || 2.6; this.big = clamp(Math.min(w, free) * 0.14, 36, 88); this.roomy = clamp(w * h / 330000, 0.7, 2.4);
     this.cam.size(w, h); this.cam.max = this.dust.gl ? clamp(this.dust.max / (1.7 * this.big * 0.25 * dpr), 6, 20) : 14;
   }
 
   // ---- what the game tells the swarm
   // list: { name, laps (log10 of the count), count, age (0 = newest kind), army, makes, label, sum }
   set(list, territory) {
-    const gpu = this.dust.ready(), table = gpu ? CAPS : CAPS_ALONE, area = this.landX * this.landY * Math.PI || 1, only = list.filter(q => !q.army).length < 2 ? 2.4 : 1, seen = new Set(); let asked = 0;
-    for (const q of list) {
-      const cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (!cap && !gpu) continue; seen.add(q.name);
+    const gpu = this.dust.ready(), table = gpu ? CAPS : CAPS_ALONE, land = Math.max(1, Math.PI * (this.landX * this.landY || this.rx * this.ry * 0.6) - Math.PI * this.nest * this.nest), seen = new Set();
+    // how far the swarm has come: every factor of ten, of every kind, counts once
+    const far = list.reduce((a, q) => a + q.laps, 0), ground = land * (0.55 + 1.75 * (1 - Math.exp(-far / 50))); this.speck = Math.max(2 / this.dpr, 1.45 + 1.35 * Math.exp(-far / 60));
+    // the newest kind pulls the view back as it multiplies
+    const top = list.find(q => !q.army && !q.age), alone = list.filter(q => !q.army).length < 2; this.pull = top ? clamp(Math.sqrt(ground * (alone ? 0.85 : 0.3) / (due(top.count, top.laps) * foot(this.big))), STEP, 1) : 1;
+    for (const q of list) { q.size = this.big * (q.army ? 0.66 : 1) * this.pull * Math.pow(STEP, q.age); q.foot = foot(Math.max(this.speck, q.size)); q.due = due(q.count, q.laps); q.n = 0; }
+    // everyone gets a slice of the ground, and what one kind cannot fill goes to the rest
+    let left = ground, open = list.slice(); for (let i = 0; i < 6 && open.length && left > 1; i++) { const all = open.reduce((a, q) => a + slice(q.age, q.army), 0), had = left; open = open.filter(q => { const n = Math.min(q.due - q.n, had * slice(q.age, q.army) / all / q.foot); q.n += n; left -= n * q.foot; return q.n < q.due * 0.999; }); }
+    let asked = 0; for (const q of list) {
+      let cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (!cap && !gpu) continue; if (gpu && q.size < 9 && q.n > 40) cap = 0; // too small to tell apart: all of them go to the crowd
+       seen.add(q.name);
       let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army, hatch: this.settled ? 4 : 0, guests: 0 });
-      Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, want: Math.min(q.count, Math.round(cap * (q.age ? 1 : only) * this.roomy * this.load * (0.12 + 0.88 * (1 - Math.exp(-q.laps / 3.2))))) });
-      g.sizeTo = this.big * (q.army ? 0.66 : 1) * Math.pow(STEP, q.age); if (!g.size) g.size = g.sizeTo;
-      // more of them with every factor of ten, for as long as the numbers keep going
-      g.ask = gpu && q.age > 1 ? Math.min(Math.max(0, q.count - g.want), cover(q.age, q.army) * area / inkOf(Math.max(SPECK, g.sizeTo)) * (0.06 + 0.94 * (1 - Math.exp(-q.laps / 9)))) : 0; asked += g.ask;
+      const n = Math.max(1, Math.round(q.n)); Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, want: Math.min(n, Math.round(cap * this.roomy * this.load)) });
+      g.sizeTo = q.size; if (!g.size) g.size = g.sizeTo; g.ask = gpu ? n - g.want : 0; asked += g.ask;
     }
     this.asked = asked; for (const g of this.groups.values()) if (!seen.has(g.name)) { g.want = 0; g.ask = 0; } this.fit();
     if (gpu && !this.crowded) { this.crowded = true; if (this.t < 8) this.settled = false; } // the graphics card has just come up: put everyone in place again
     this.creepTo = 0.76 + 0.24 * (1 - Math.exp(-territory / 13));
   }
-  // a chamber holds only so many before it is a solid blot; a bigger one means more of them
-  fit() { const share = Math.min(1, this.budget / Math.max(1, this.asked)); for (const g of this.groups.values()) { const c = this.colony.room(g.name); g.dustTo = Math.min((g.ask || 0) * share, c ? 60 + 1.15 * Math.PI * c.to * c.to / (0.6 * inkOf(Math.max(SPECK, g.sizeTo))) : 1e9); } }
+  // on a device that cannot draw them all, every kind gives up the same share
+  fit() { const share = Math.min(1, this.budget / Math.max(1, this.asked)); for (const g of this.groups.values()) g.dustTo = (g.ask || 0) * share; }
   setEgg(name, part, ready) { const e = this.egg; if (e.name !== name) { e.name = name; e.show = 0; } e.part = part; e.ready = ready; }
   // only the newly hatched come out of the egg. If there are already too many to draw one more,
   // a few newborns run to their chamber and disappear into the crowd there.
@@ -70,17 +79,17 @@ class Field {
   pop(x, y, text) { this.pops.push({ x, y, text, t: 0 }); if (this.pops.length > 8) this.pops.shift(); }
   bit(x, y, a, v, r, home) { if (this.bits.length < 160) this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r, home, t: 0 }); }
   // how large a kind looks on screen: true to scale, but never too small to notice
-  seen(g) { return Math.max(g.size * this.cam.z, SPECK * Math.pow(this.cam.z, 0.62)); }
+  seen(g) { return Math.max(g.size * this.cam.z, this.speck * Math.pow(this.cam.z, 0.62)); }
   colour() { return GROUNDS[this.ground]; }
   floor() { return WILDS[this.ground]; }
   floorRGB() { const c = WILDS[this.wipe && this.wipe.t < 0.4 ? this.wipe.from : this.ground]; return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255); }
 
   // ---- the nest: meat heaped above the egg, larvae curled up below it
   // One for one while there are few; after that every factor of ten adds a handful.
-  store(name, count, laps) { const s = this.stock[name]; s.to = count < 1 ? 0 : count <= 12 ? Math.floor(count) : 12 + 62 * (1 - Math.exp(-(laps - 1.08) / 14)); }
+  store(name, count, laps) { const s = this.stock[name]; s.to = count < 1 ? 0 : count <= 12 ? Math.floor(count) : 12 + 130 * (1 - Math.exp(-(laps - 1.08) / 15)); }
   heap(dt) {
     let reach = 0; for (const s of Object.values(this.stock)) {
-      s.n += (s.to - s.n) * Math.min(1, dt * 3); if (Math.abs(s.to - s.n) < 0.02) s.n = s.to; const n = Math.ceil(s.n - 0.01), size = this.big * clamp(0.32 * Math.pow(Math.max(1, s.n) / 6, -0.27), 0.15, 0.32), from = this.big * s.from;
+      s.n += (s.to - s.n) * Math.min(1, dt * 3); if (Math.abs(s.to - s.n) < 0.02) s.n = s.to; const n = Math.ceil(s.n - 0.01), size = this.big * clamp(0.34 * Math.pow(Math.max(1, s.n) / 6, -0.34), 0.1, 0.34), from = this.big * s.from;
       while (s.items.length < n) s.items.push({ x: 0, y: 0, a: rnd(TAU), s: 0, w: rnd(4), jx: rnd(-0.16, 0.16), jy: rnd(-0.16, 0.16), fresh: true });
       let row = 0, slot = 0, r = from + size * 0.5, slots = Math.max(1, Math.floor(2.1 * r / (size * 0.86)));
       for (let i = 0; i < s.items.length; i++) {
@@ -174,7 +183,7 @@ class Field {
   land() { this.landX = this.creep * this.w * 0.5; this.landY = this.creep * (this.ry + 6); }
   // each kind asks for the ground its crowd needs
   wants() {
-    const l = []; for (const g of this.groups.values()) if (g.want || g.dustTo > 1) l.push({ name: g.name, army: g.army, makes: g.makes, area: g.want * (g.army ? 0.3 : g.age === 0 && this.groups.size > 2 ? 0.4 : 0.86) * g.size * g.size * 0.5 + (g.ask || 0) * 0.6 * inkOf(Math.max(SPECK, g.size)) / 0.3 + 60 }); return l;
+    const l = []; for (const g of this.groups.values()) if (g.want || g.dustTo > 1) l.push({ name: g.name, army: g.army, makes: g.makes, area: (g.want * (g.army ? 0.3 : g.age === 0 && this.groups.size > 2 ? 0.5 : 0.9) + g.dustTo * (g.army ? 0.4 : 0.75)) * foot(Math.max(this.speck, g.sizeTo)) * 1.15 + 60 }); return l;
   }
 
   // where a bug is heading: x, y, and how fast it may go
@@ -214,7 +223,7 @@ class Field {
 
   // the finger, the hunt, and the lines out to where the food is
   reach(dt) {
-    const q = this.gather, area = this.bugs.reduce((a, b) => a + b.g.size * b.g.size * 0.36, 0) + [...this.groups.values()].reduce((a, g) => a + g.dust * inkOf(Math.max(SPECK, g.size)) / 0.4, 0); if (this.hand) { const f = q.k < 0.05 ? 1 : Math.min(1, dt * 8); q.x += (this.hand.x - q.x) * f; q.y += (this.hand.y - q.y) * f; } q.r = Math.min(Math.min(this.w, this.h) * 0.36, Math.sqrt(area * 1.7 / Math.PI) + 20); q.k = clamp(q.k + (this.hand ? dt * 0.9 : -dt * 0.8), 0, 1);
+    const q = this.gather, area = this.bugs.reduce((a, b) => a + b.g.size * b.g.size * 0.36, 0) + [...this.groups.values()].reduce((a, g) => a + g.dust * foot(Math.max(this.speck, g.size)), 0); if (this.hand) { const f = q.k < 0.05 ? 1 : Math.min(1, dt * 8); q.x += (this.hand.x - q.x) * f; q.y += (this.hand.y - q.y) * f; } q.r = Math.min(Math.min(this.w, this.h) * 0.36, Math.sqrt(area * 1.7 / Math.PI) + 20); q.k = clamp(q.k + (this.hand ? dt * 0.9 : -dt * 0.8), 0, 1);
     const h = this.hunt; if (h.p && h.p.gone) h.p = null; if (!h.p && h.k < 0.02 && this.raid) h.p = this.raid; if (h.p) { h.x = h.p.x; h.y = h.p.y; h.r = h.p.r; } h.k = clamp(h.k + (h.p ? dt * 0.5 : -dt * 0.65), 0, 1);
     this.spots.forEach((s, i) => { const l = this.lines; s.t -= dt; if (s.t < 0) { s.a = rnd(TAU); s.t = rnd(16, 30); } l[i * 4 + 2] = clamp(l[i * 4 + 2] + (s.t < 3 ? -dt * 0.42 : dt * 0.3), 0, 1); if (l[i * 4 + 2] < 0.02 || s.shown === s.a) { s.shown = s.a; l[i * 4] = this.hx + Math.cos(s.a) * (this.w / 2 + 40) * s.r; l[i * 4 + 1] = this.hy + Math.sin(s.a) * (this.ry + 70) * s.r; } });
   }
@@ -279,7 +288,7 @@ class Field {
 
   drawGroup(g, list) {
     if (!list || !list.length) return; const { x, dpr, cam, w, h } = this, z = cam.z, size = g.size * z, hal = this.floor(), near = z > 1.05 ? 1 - clamp((size - 230) / 200, 0, 1) : 1; if (near <= 0) return; x.globalAlpha = near; // look past the giants to see the small
-    if (size < 10.5) { // too small for legs: every one is a short stroke, all drawn at once
+    if (size < (this.dust.ok ? 7 : 10.5)) { // too small for legs: every one is a short stroke, all drawn at once
       this.base(x); const s0 = g.size; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = Math.max(1.3 / z, s0 * 0.3); x.beginPath(); for (const b of list) { const l = s0 * 0.42 * b.s, c = Math.cos(b.a) * l, s = Math.sin(b.a) * l; x.moveTo(b.x - c, b.y - s); x.lineTo(b.x + c, b.y + s); } x.stroke();
       if (size > 6) { x.lineWidth = 0.7 / z; x.beginPath(); for (const b of list) { const c = Math.cos(b.a), s = Math.sin(b.a), l = s0 * 0.4, k = Math.sin(b.walk * 2) * 0.25 * s0; x.moveTo(b.x - s * l + c * k, b.y + c * l + s * k); x.lineTo(b.x + s * l - c * k, b.y - c * l - s * k); } x.stroke(); }
     } else {
