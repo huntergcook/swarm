@@ -58,7 +58,13 @@ In Claude, the save follows your Claude account. On the game's own page it can f
 - The page holds a session that can only read and write that one save.
 - A device only writes on top of the save it last saw, so newer play is never written over (`src/cloud.js`).
 
-To set it up, run `node sync/setup.mjs` in `hive/`. It needs a free Cloudflare account and a GitHub OAuth app, and tells you what to put in each field. Without it the page works as before and does not offer signing in.
+Setting it up takes a browser, and a phone will do:
+
+1. [Put the helper on Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/huntergcook/swarm/tree/master/hive/sync). It needs a free account. Leave every field as it is.
+2. Open the address it gives you, ending in `workers.dev`, and press the button. GitHub makes the app that signs people in and hands its keys straight to the helper. Only the GitHub account named by `OWNER` can do this.
+3. Put that address in `hive/web/config.json` as `{ "sync": "https://..." }`.
+
+Without step 3 the page works as before and does not offer signing in. For a copy of your own, change `SITE` and `OWNER` in `sync/wrangler.json` first. From a command line, step 1 is `npx wrangler deploy` in `hive/sync/`, with the `database_id` taken out so that wrangler makes the database.
 
 ## Run it
 
