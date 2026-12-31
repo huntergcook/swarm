@@ -247,7 +247,10 @@ class Rules {
   hushed(name) { const q = this.st.hush || {}, one = q[name], v = this.twins(); return typeof one === 'boolean' ? one : !!v && /twin$/.test(name) && (v === 'all' || !this.recent(this.g.upgrade(name).unit.name)); }
   setTwins(v) { this.change(() => { const q = { ...this.st.hush }; for (const k in q) if (/twin$/.test(k)) delete q[k]; if (v) q.twins = v; else delete q.twins; this.st.hush = q; }); }
   setHush(name, on) { this.change(() => { const q = { ...this.st.hush }; delete q[name]; this.st.hush = q; if (this.hushed(name) !== on) q[name] = on; }); }
-  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !this.hushed(u.name) && !/empower$/.test(u.name) && !this.easyCount(u).lessThan(1)); }
+  // The engine answers "can I afford one" by working out how many you could afford, with logarithms. Comparing the price is enough.
+  canAfford(u, share = 1) { if (u.type.maxlevel && u.count().greaterThanOrEqualTo(u.type.maxlevel)) return false; for (const c of u.totalCost()) if (c.unit.count().times(share).lessThan(c.val)) return false; return true; }
+  within() { return this.g.upgradelist().filter(u => u.type.class === 'upgrade' && u.cost.length && u.isVisible() && u.isAutobuyable()); }
+  easyUpgrades() { return this.within().filter(u => !/empower$/.test(u.name) && !this.hushed(u.name) && this.canAfford(u, this.easyShare(u))); }
 
   // ---- automatic hatching: every 8 seconds, with a fifth of what you can afford
   canInstinct(n) { return !!this.st.instinct[n] || this.g.unit(n).count().greaterThanOrEqualTo(100); }

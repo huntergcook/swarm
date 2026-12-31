@@ -58,15 +58,15 @@ Object.assign(Field.prototype, {
       const n = Math.ceil(110 * e.sleeper), breath = 1 + 0.05 * Math.sin(this.t * 0.5); x.strokeStyle = dark(0.075); x.lineWidth = big * 0.62 * breath; x.beginPath(); for (let i = 0; i <= n; i++) x.lineTo(...at(i / 110)); x.stroke();
       x.lineWidth = big * 0.07; for (let i = 2; i < n; i += 2) { const [ax, ay] = at(i / 110), [bx, by] = at((i + 0.6) / 110), l = Math.hypot(bx - ax, by - ay) || 1, u = -(by - ay) / l, v = (bx - ax) / l, w = big * 0.27 * breath; x.beginPath(); x.moveTo(ax - u * w, ay - v * w); x.quadraticCurveTo(ax + v * w * 0.5, ay - u * w * 0.5, ax + u * w, ay + v * w); x.stroke(); }
     }
-    for (let i = 0; i < Math.min(9, Math.ceil(e.buried || 0)); i++) { const k = clamp(e.buried - i, 0, 1), [bx, by] = this.buriedAt(i); x.save(); x.translate(bx, by); x.rotate(i * 1.7); x.scale(big * 0.78, big * 0.78); x.globalAlpha = 0.2 * k; x.strokeStyle = x.fillStyle = '#0c0618'; x.lineWidth = 0.09; OLD[i](x); x.restore(); } x.globalAlpha = 1;
+    for (let i = 0; i < Math.min(9, Math.ceil(e.buried || 0)); i++) { const k = clamp(e.buried - i, 0, 1), [bx, by] = this.buriedAt(i), q = big * 0.86; x.save(); x.translate(bx, by); x.rotate(i * 1.7); x.scale(q, q); x.lineJoin = 'round'; x.globalAlpha = 0.34 * k; FOSSILS[i](x, '#0c0618', this.colour()); x.restore(); } x.globalAlpha = 1;
     const days = Math.min(70, e.rings || 0); x.strokeStyle = dark(0.09); let r = this.nest * 1.07; for (let i = 0; i < days; i++) { x.lineWidth = i % 7 === 6 ? 2 : 1; x.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * TAU, q = r * (1 + 0.012 * Math.sin(a * 4 + i * 0.4)); x.lineTo(hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.stroke(); r += Math.max(1.7, 4.4 * Math.exp(-i / 22)); }
   },
   // the floor of a special chamber
   drawHalls(x) {
     for (const h of this.extra.halls || []) {
       const c = this.colony.room('#' + h.k); if (!c) continue; const s = c.r, X = this.hx + c.x, Y = this.hy + c.y, dots = (n, f) => { for (let i = 0; i < n; i++) { const a = i * 2.4, r = s * 0.82 * Math.sqrt((i + 0.4) / n); f(X + Math.cos(a) * r, Y + Math.sin(a) * r, i, a); } }; x.fillStyle = x.strokeStyle = PALE; x.lineWidth = s * 0.05;
-      if (h.k === 'nexus') { const n = h.n || 1; x.lineCap = 'round'; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - 1.57 + this.t * 0.05, on = i < n, q = s * 0.6; x.globalAlpha = on ? 1 : 0.3; x.beginPath(); x.arc(X + Math.cos(a) * q, Y + Math.sin(a) * q, s * (on ? 0.15 + 0.02 * Math.sin(this.t * 2 + i) : 0.07), 0, TAU); x.fill(); if (on) { x.beginPath(); x.moveTo(X + Math.cos(a) * q * 0.72, Y + Math.sin(a) * q * 0.72); x.lineTo(X + Math.cos(a) * q * 0.42, Y + Math.sin(a) * q * 0.42); x.stroke(); } } x.globalAlpha = 1; x.beginPath(); x.arc(X, Y, s * 0.2, 0, TAU); x.fill(); }
-      if (h.k === 'garden') dots(13, (a, b, i) => { const q = s * (0.1 + 0.07 * hash(i)) * (1 + 0.05 * Math.sin(this.t + i)); x.fillStyle = PALE; x.beginPath(); x.arc(a, b, q, 0, TAU); x.fill(); x.fillStyle = this.floor(); x.beginPath(); x.arc(a, b, q * 0.42, 0, TAU); x.fill(); });
+      if (h.k === 'nexus') { const n = h.n || 1; x.lineCap = 'round'; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - 1.57, on = i < n, q = s * 0.6; x.globalAlpha = on ? 1 : 0.3; x.beginPath(); x.arc(X + Math.cos(a) * q, Y + Math.sin(a) * q, s * (on ? 0.16 : 0.07), 0, TAU); x.fill(); if (on) { x.beginPath(); x.moveTo(X + Math.cos(a) * q * 0.72, Y + Math.sin(a) * q * 0.72); x.lineTo(X + Math.cos(a) * q * 0.42, Y + Math.sin(a) * q * 0.42); x.stroke(); } } x.globalAlpha = 1; x.beginPath(); x.arc(X, Y, s * 0.2, 0, TAU); x.fill(); }
+      if (h.k === 'garden') dots(13, (a, b, i) => { const q = s * (0.1 + 0.07 * hash(i)); x.fillStyle = PALE; x.beginPath(); x.arc(a, b, q, 0, TAU); x.fill(); x.fillStyle = this.floor(); x.beginPath(); x.arc(a, b, q * 0.42, 0, TAU); x.fill(); });
       if (h.k === 'nursery') dots(16, (a, b, i, t) => { x.beginPath(); x.ellipse(a, b, s * 0.13, s * 0.09, t, 0, TAU); x.fill(); });
       if (h.k === 'armory') { x.fillStyle = INK; dots(11, (a, b, i, t) => { const q = s * 0.17; x.save(); x.translate(a, b); x.rotate(t); x.beginPath(); x.moveTo(q * 1.3, 0); x.lineTo(-q * 0.7, q * 0.42); x.lineTo(-q * 0.35, 0); x.lineTo(-q * 0.7, -q * 0.42); x.fill(); x.restore(); }); }
       if (h.k === 'larder') dots(12, (a, b, i, t) => { const q = s * 0.12; x.save(); x.translate(a, b); x.rotate(t * 0.4); x.beginPath(); x.roundRect(-q, -q, q * 2, q * 2, q * 0.5); x.fill(); x.restore(); });
@@ -77,16 +77,6 @@ Object.assign(Field.prototype, {
     const k = this.extra.night || 0; if (k < 0.05) return; for (const g of this.groups.values()) if (/~lantern/.test(g.skin)) { for (const c of this.colony.rooms_(g.name)) { const r = c.r * 1.9, X = this.hx + c.x, Y = this.hy + c.y, q = x.createRadialGradient(X, Y, 0, X, Y, r); q.addColorStop(0, GROUNDS[this.ground] + 'cc'); q.addColorStop(1, GROUNDS[this.ground] + '00'); x.globalAlpha = k * (0.75 + 0.1 * Math.sin(this.t * 1.7 + c.seed)); x.fillStyle = q; x.beginPath(); x.arc(X, Y, r, 0, TAU); x.fill(); } }
     x.globalAlpha = 1;
   },
-  // one mark on the ground, in the manner of this world
-  mark(x, px, py, s, m, kind) {
-    if (kind === 1) { x.beginPath(); x.ellipse(px, py, s * 5, s * 0.5, 0.18, 0, TAU); x.fill(); } // ripples in sand
-    else if (kind === 2) { for (let i = 0; i < 3; i++) { x.beginPath(); x.arc(px + Math.cos(m.a + i * 2.1) * s * 1.9, py + Math.sin(m.a + i * 2.1) * s * 1.9, s * 0.95, 0, TAU); x.fill(); } } // moss
-    else if (kind === 3) { x.lineWidth = s * 0.6; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(m.a + i * 2.1) * s * 4, py + Math.sin(m.a + i * 2.1) * s * 4); x.stroke(); } } // cracks
-    else if (kind === 4) { x.lineWidth = s * 0.55; x.beginPath(); x.arc(px, py, s * 2, 0, TAU); x.stroke(); } // bubbles in mud
-    else if (kind === 5) { x.lineWidth = s * 0.55; for (const o of [-1, 0, 1]) { x.beginPath(); x.moveTo(px + o * s, py); x.lineTo(px + o * s * 2.2, py - s * 3.4); x.stroke(); } } // grass
-    else { x.beginPath(); m.k ? x.arc(px, py, s, 0, TAU) : x.ellipse(px, py, s * 2.1, s * 0.75, m.a * 7, 0, TAU); x.fill(); }
-  },
-
   // ---- over the ground, under the front bugs
   drawVisitors(x) {
     const e = this.extra, { big, t } = this;
@@ -123,19 +113,6 @@ Object.assign(Field.prototype, {
   watch(b) { this.followed = b || null; if (b) { this.cam.pin = null; this.cam.zTo = Math.min(this.cam.max, Math.max(3.2, clamp(90 / b.g.size, 2.5, 12))); } },
   trail(dt) { const b = this.followed; if (!b) return; if (b.dying || !this.bugs.includes(b) || this.cam.zTo < 1.3) { this.followed = null; return; } const k = Math.min(1, dt * 4); this.cam.x += (b.x - this.cam.x) * k; this.cam.y += (b.y - this.cam.y) * k; this.cam.hold(); },
 });
-
-// what lies buried, drawn in a square one unit wide
-const OLD = [
-  x => { x.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * 15, r = 0.03 + 0.031 * a; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.stroke(); },
-  x => { x.beginPath(); x.moveTo(-0.5, 0); x.quadraticCurveTo(0, -0.12, 0.5, 0); x.stroke(); x.lineWidth = 0.065; for (let i = 0; i < 7; i++) { const u = -0.4 + i * 0.13; x.beginPath(); x.moveTo(u, -0.05); x.quadraticCurveTo(u + 0.12, 0.2, u - 0.02, 0.4 - Math.abs(i - 3) * 0.04); x.stroke(); } },
-  x => { x.beginPath(); x.moveTo(0, -0.5); x.bezierCurveTo(0.42, -0.2, 0.36, 0.42, 0, 0.5); x.bezierCurveTo(-0.36, 0.42, -0.42, -0.2, 0, -0.5); x.stroke(); x.beginPath(); x.moveTo(0, -0.3); x.lineTo(0, 0.34); x.stroke(); },
-  x => { for (const r of [0.44, 0.27]) { x.beginPath(); x.arc(0, 0, r, 0.4, 5.9); x.stroke(); } },
-  x => { x.lineWidth = 0.06; for (const [u, v] of [[0, 0], [0.31, 0.18], [0.31, -0.18], [-0.31, 0.18], [-0.31, -0.18], [0, 0.36], [0, -0.36]]) { x.beginPath(); for (let i = 0; i <= 6; i++) x.lineTo(u + Math.cos(i * 1.0472) * 0.18, v + Math.sin(i * 1.0472) * 0.18); x.stroke(); } },
-  x => { x.beginPath(); x.ellipse(0, 0.06, 0.32, 0.4, 0, 0.9, 5.4); x.stroke(); x.beginPath(); x.moveTo(0.2, -0.26); x.lineTo(0.05, -0.08); x.lineTo(0.24, 0.02); x.lineTo(0.12, 0.2); x.stroke(); },
-  x => { x.lineWidth = 0.14; x.beginPath(); x.moveTo(-0.45, -0.1); x.lineTo(0.7, 0.1); x.stroke(); for (const s of [-0.12, 0.1]) { x.beginPath(); x.arc(-0.5, s - 0.09, 0.1, 0, 7); x.fill(); } },
-  x => { x.beginPath(); for (let i = 0; i <= 14; i++) { const a = i / 14 * TAU, r = i % 2 ? 0.18 : 0.48; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.stroke(); },
-  x => { x.beginPath(); x.moveTo(-0.3, 0.46); x.lineTo(-0.3, -0.12); x.arc(0, -0.12, 0.3, Math.PI, 0); x.lineTo(0.3, 0.46); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(0, -0.42); x.lineTo(0, 0.46); x.stroke(); },
-];
 
 // a low hum that deepens as the swarm grows. Nothing is made until it is switched on.
 class Hum {

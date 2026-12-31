@@ -6,7 +6,7 @@ Black bugs crawl over one flat colour, forage and hunt by themselves. The nest i
 
 The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants. Pinch or scroll to go the other way: specks become bugs, time slows down, and chambers say who lives in them.
 
-It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it does nothing but make the bugs curious.
+It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it moves nobody.
 
 ## A check-in
 
@@ -92,11 +92,12 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/rules.js` | Finds, adaptations, worlds and automatic hatching |
 | `src/life.js` | Strains, bonds and habits |
 | `src/parts.js` | The parts that open one at a time |
-| `src/scenery.js` | Everything on the ground that is not the swarm |
+| `src/scenery.js` | Visitors, weather and everything else that comes and goes |
+| `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, painted again only when something on them has moved |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature, how it changes with its level, and the marks of each strain |
 | `src/colony.js` | The nest: a family tree of chambers, tunnels and side galleries |
-| `src/dust.js` | The crowd: up to a million bugs, moved and drawn on the graphics card |
+| `src/dust.js` | The crowd: up to two million bugs, moved and drawn on the graphics card |
 | `src/field.js` | The swarm: who goes where, how they walk, and what they eat |
 | `src/camera.js` | Zooming and looking around |
 | `src/app.js`, `src/style.css` | The totals, the eggs and the Hive drawer |
