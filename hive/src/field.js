@@ -85,7 +85,7 @@ class Field {
       let cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (!cap && !gpu) continue; if (gpu && q.size < 9 && q.n > 40) cap = 0; // too small to tell apart: all of them go to the crowd
        seen.add(q.name);
       let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army, hatch: this.settled ? 4 : 0, guests: 0 });
-      const n = Math.max(1, Math.round(q.n)); Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, want: Math.min(n, Math.round(cap * this.roomy * this.load)) });
+      const n = Math.max(1, Math.round(q.n)); Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, skin: q.skin || q.name, want: Math.min(n, Math.round(cap * this.roomy * this.load)) });
       g.sizeTo = q.size; if (!g.size) g.size = g.sizeTo; g.ask = gpu ? n - g.want : 0; asked += g.ask;
     }
     this.asked = asked; for (const g of this.groups.values()) if (!seen.has(g.name)) { g.want = 0; g.ask = 0; } this.fit();
@@ -319,11 +319,11 @@ class Field {
       this.base(x); const s0 = g.size; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = Math.max(1.3 / z, s0 * 0.3); x.beginPath(); for (const b of list) { const l = s0 * 0.42 * b.s, c = Math.cos(b.a) * l, s = Math.sin(b.a) * l; x.moveTo(b.x - c, b.y - s); x.lineTo(b.x + c, b.y + s); } x.stroke();
       if (size > 6) { x.lineWidth = 0.7 / z; x.beginPath(); for (const b of list) { const c = Math.cos(b.a), s = Math.sin(b.a), l = s0 * 0.4, k = Math.sin(b.walk * 2) * 0.25 * s0; x.moveTo(b.x - s * l + c * k, b.y + c * l + s * k); x.lineTo(b.x + s * l - c * k, b.y - c * l - s * k); } x.stroke(); }
     } else {
-      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95), ink = px && Bake.get(g.name, px, dpr, INK, PALE, hal); let pale = null;
+      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95), ink = px && Bake.get(g.skin, px, dpr, INK, PALE, hal); let pale = null;
       for (const b of list) {
         const sx = (b.x - cam.x) * z + w / 2, sy = (b.y - cam.y) * z + h / 2; if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue; const s = (b.s < 1 && !b.dying ? b.s * (1.9 - 0.9 * b.s) : Math.max(0.01, b.s)) * dpr * (px ? size / px : size), c = Math.cos(b.a) * s, q = Math.sin(b.a) * s;
-        if (!px) { x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); drawBug(x, g.name, b.walk * TAU / 4, b.white > 0 ? PALE : INK, b.white > 0 ? INK : PALE); continue; } // close enough to draw properly
-        const f = b.white > 0 ? pale || (pale = Bake.get(g.name, px, dpr, PALE, INK, hal)) : ink, half = f.box / 2; x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); x.drawImage(f[Math.floor(b.walk) & 3], -half, -half, f.box, f.box);
+        if (!px) { x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); drawBug(x, g.skin, b.walk * TAU / 4, b.white > 0 ? PALE : INK, b.white > 0 ? INK : PALE); continue; } // close enough to draw properly
+        const f = b.white > 0 ? pale || (pale = Bake.get(g.skin, px, dpr, PALE, INK, hal)) : ink, half = f.box / 2; x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); x.drawImage(f[Math.floor(b.walk) & 3], -half, -half, f.box, f.box);
       }
       this.base(x);
     }

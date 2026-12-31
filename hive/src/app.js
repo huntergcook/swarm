@@ -75,12 +75,12 @@ class App {
   // ---- the page
   build() {
     const cv = h('canvas', { class: 'field', role: 'img', 'aria-label': 'Your swarm' }), crowd = h('canvas', { class: 'field', 'aria-hidden': 'true' }), front = h('canvas', { class: 'field', 'aria-hidden': 'true' });
-    this.hud = h('header', { class: 'hud' }, h('button', { class: 'have', onclick: () => this.guide('meat') }, this.meatB = h('b'), this.meatR = h('span')), h('div', { class: 'keys' }, h('button', { class: 'ink ask', text: '?', 'aria-label': 'How it all works', onclick: () => this.guide() }), this.hiveB = h('button', { class: 'ink', onclick: () => this.drawer(!this.isOpen) }, 'Hive', this.hiveDot = h('i', { hidden: true }))), this.stats = h('p', { class: 'stats' }, this.statList()));
+    this.hud = h('header', { class: 'hud' }, h('button', { class: 'have', onclick: () => this.guide('meat') }, this.meatB = h('b'), this.meatR = h('span')), h('div', { class: 'keys' }, h('button', { class: 'ink ask', 'aria-label': 'How it all works', onclick: () => this.guide() }, '?', this.askDot = h('i', { hidden: true })), this.hiveB = h('button', { class: 'ink', onclick: () => this.drawer(!this.isOpen) }, 'Hive', this.hiveDot = h('i', { hidden: true }))), this.stats = h('p', { class: 'stats' }, this.statList()));
     this.nextT = h('p', { class: 'next' }); this.readyB = h('button', { class: 'pale', hidden: true, onclick: () => this.hatchNext() });
-    this.evolveB = h('button', { class: 'pale', hidden: true, onclick: () => this.evolveSheet() }); this.adaptB = h('button', { class: 'pale', hidden: true, text: 'Adapt', onclick: () => this.draftSheet() });
-    this.tray = h('div', { class: 'tray' }); this.eggB = h('button', { class: 'core', onclick: () => this.tapEgg() }); this.findE = [0, 1, 2].map(i => h('button', { class: `find f${i}`, hidden: true, 'aria-label': 'Open what the scouts found', onclick: () => this.openFind(i) }));
+    this.evolveB = h('button', { class: 'pale', hidden: true, onclick: () => this.evolveSheet() }); this.adaptB = h('button', { class: 'pale', hidden: true, text: 'Adapt', onclick: () => this.adapt() });
+    this.tray = h('div', { class: 'tray' }); this.eggB = h('button', { class: 'core', onclick: () => this.tapEgg() }); this.findE = [0, 1, 2, 3].map(i => h('button', { class: `find f${i}`, hidden: true, 'aria-label': 'Open what the scouts found', onclick: () => this.openFind(i) }));
     this.look = h('div', { class: 'look' }, h('button', { class: 'about', onclick: () => { const n = this.field.lookingAt(); if (n === 'nest') this.guide(); else if (n) this.card(n); } }, this.lookB = h('b'), this.lookS = h('span')), h('button', { class: 'pale', text: 'Zoom out', onclick: () => this.field.cam.to(1) }));
-    this.tip = h('div', { class: 'tip', role: 'status', hidden: true }, h('header', {}, this.tipB = h('b'), this.tipL = h('u')), this.tipP = [h('p'), h('p'), h('p')]); this.title = h('div', { class: 'title', 'aria-live': 'polite' }); this.later = h('div', { class: 'later' });
+    this.tip = h('div', { class: 'tip', role: 'status', hidden: true }, h('header', {}, this.tipB = h('b'), this.tipL = h('u')), this.tipP = [h('p'), h('p'), h('p'), h('p')]); this.title = h('div', { class: 'title', 'aria-live': 'polite' }); this.later = h('div', { class: 'later' });
 
     this.tabs = {}; const tabs = TABS.map(t => { const b = h('b'), i = h('i', { hidden: true }), e = h('button', { class: 'tab', role: 'tab', onclick: () => this.go(t.id) }, b, h('span', {}, cap1(TAB_NAME[t.id]), i)); this.tabs[t.id] = { e, b, i }; return e; });
     this.amounts = [['1', '1'], ['0.25', '25%'], ['1.0', 'Max']].map(([v, t]) => h('button', { text: t, 'data-v': v, onclick: () => { this.amount = v; this.pref(v); this.sample(); } }));
@@ -102,9 +102,9 @@ class App {
     clearTimeout(this._bye); this.peeking = it; this.tipAt = [x, y]; this.field.eyed = this.owned(it.name) ? it : null; show(this.tip, true); this.tell();
   }
   tell() {
-    const it = this.peeking; if (!it || this.tip.hidden) return; const n = it.name, u = this.unit(n), [a, b, c] = this.tipP, stock = n === 'meat' || n === 'larva', have = this.owned(n); show(this.tipL, !stock && have); show(c, !stock && have);
+    const it = this.peeking; if (!it || this.tip.hidden) return; const n = it.name, u = this.unit(n), [a, b, c, d] = this.tipP, stock = n === 'meat' || n === 'larva', have = this.owned(n); show(this.tipL, !stock && have); show(c, !stock && have); show(d, !stock && have && this.R.strains(n).length);
     if (stock) { const v = u.velocity(), [q, per] = this.rate(v, {}); say(this.tipB, n === 'meat' ? 'Meat' : 'Larvae'); say(a, `You have ${this.num(u.count())}${v.isZero() ? '' : `, and get ${this.clean(q)} more ${this.a(per)}`}.`); say(b, n === 'meat' ? 'Drones gather it. It pays for every creature.' : 'Hatcheries make them. Every creature hatches from one.'); }
-    else { say(this.tipB, this.name(n)); say(this.tipL, `Level ${this.level(n)}`); say(a, `${this.does(n)}.`); say(b, have ? this.unit(n).count().lessThan(2) ? 'You have one.' : `Your ${this.flow(n).replace(' ' + this.plural(n), '')}.` : ARMY.includes(n) ? 'You have none yet.' : 'Your next, bigger creature.'); if (have) say(c, this.grown(n)); }
+    else { say(this.tipB, have && this.strain(n).length ? cap1([...this.strain(n), this.name(n)].join(' ').toLowerCase().replace(/ (i|v|x)+$/, m => m.toUpperCase())) : this.name(n)); say(this.tipL, `Level ${this.level(n)}`); say(a, `${this.does(n)}.`); say(b, have ? this.unit(n).count().lessThan(2) ? 'You have one.' : `Your ${this.flow(n).replace(' ' + this.plural(n), '')}.` : ARMY.includes(n) ? 'You have none yet.' : 'Your next, bigger creature.'); if (have) { say(c, this.grown(n)); say(d, this.R.strains(n).map(k => this.strainText(k, n)).join(' ')); } }
     const w = this.tip.offsetWidth, H = this.tip.offsetHeight, [x, y] = this.tipAt, W = this.stageE.clientWidth, up = y - H - 34 > 6; this.tip.style.transform = `translate(${Math.round(clamp(x - w / 2, 8, Math.max(8, W - w - 8)))}px, ${Math.round(up ? y - H - 34 : Math.min(y + 40, this.stageE.clientHeight - H - 8))}px)`;
   }
   unpeek(linger) { clearTimeout(this._bye); if (!this.peeking) return; const go = () => { this.peeking = null; this.field.eyed = null; show(this.tip, false); }; if (linger) this._bye = setTimeout(go, 2600); else go(); }
@@ -138,7 +138,7 @@ class App {
   sample() {
     const g = this.g; try { g.tick(); } catch (e) { }
     if (this._units !== g._units) { this._units = g._units; for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.wait = {}; }
-    const now = performance.now(); this.R.tick(Math.min(10, (now - this.last) / 1000)); this.last = now; this.R.grow(); this.R.scout();
+    const now = performance.now(); this.R.tick(Math.min(10, (now - this.last) / 1000)); if (now - this.last > 288e5) this.R.st.rest = 1; this.last = now; this.R.grow(); this.R.scout(); if (!this.replay && !this.dialog.open && !this.isOpen && this.stage > 0) this.woke(this.R.notice());
     if (!this._easy || this._stale-- <= 0) { this._easy = this.R.easyUpgrades(); this._stale = 3; } this.scene(this._easy); if (this.isOpen) this.paint(g.availableAutobuyUpgrades()); if (this.live && this.dialog.open) this.live(); this.tell();
   }
   owned(n) { return !this.unit(n).count().lessThan(1); }
@@ -152,7 +152,7 @@ class App {
   scene(ready) {
     if (this.replay && performance.now() - this.replay.t0 > this.replay.ms) { this.replay = null; this.stageE.classList.remove('replaying'); }
     this.field.flood = !!this.replay; const R = this.R, chain = CHAIN.filter(n => this.owned(n)).reverse(), army = ARMY.filter(n => this.owned(n)).reverse(), f = this.field, all = chain.concat(army);
-    const look = (l, isArmy) => l.map((n, i) => { const c = this.seen(n); return { name: n, count: +c.floor() || 0, laps: Math.max(0, laps(c)), age: i, army: isArmy, makes: this.makes(n), label: cap1(this.plural(n)) + (this.unit(n).suffix ? ' ' + this.unit(n).suffix : ''), sum: this.num(c) }; }).filter(q => q.count > 0);
+    const look = (l, isArmy) => l.map((n, i) => { const c = this.seen(n); return { name: n, count: +c.floor() || 0, laps: Math.max(0, laps(c)), age: i, army: isArmy, skin: this.skin(n), makes: this.makes(n), label: cap1(this.plural(n)) + (this.unit(n).suffix ? ' ' + this.unit(n).suffix : ''), sum: this.num(c) }; }).filter(q => q.count > 0);
     f.enemy = army[army.length > 1 ? 1 : 0]; f.kinds = ['meat', 'meat', 'eggs'].concat(army.length ? ['rival', 'rival'] : [], this.owned('nexus') ? ['moth'] : []);
     // someone new?
     const stage = chain.length ? CHAIN.indexOf(chain[0]) : -1, fresh = this.known && all.find(n => !this.known.has(n));
@@ -173,7 +173,7 @@ class App {
     // totals
     const v = this.unit('meat').velocity(), [q, per] = this.rate(v, {}); say(this.meatB, this.num(this.seen('meat'))); say(this.meatR, v.isZero() ? 'meat' : `meat, +${q} a ${{ sec: 'second', min: 'minute', hr: 'hour', day: 'day' }[per] || per}`);
     for (const n in this.statE) { const e = this.statE[n], on = this.visible(this.unit(n)) && !(n === 'mutagen' && this.unit(n).count().isZero()); show(e, on); if (on) say(e.lastChild, this.some(this.seen(n).floor(), n)); }
-    show(this.evolveB, ready.length); say(this.evolveB, `Evolve ${ready.length}`); show(this.adaptB, R.st.drafts > 0 || R.st.offer); this.findE.forEach((e, i) => show(e, i < R.st.finds)); show(this.hiveDot, false);
+    show(this.evolveB, ready.length); say(this.evolveB, `Evolve ${ready.length}`); const waits = R.ripe().length + (R.st.drafts > 0 || R.st.offer ? Math.max(1, R.st.drafts) : 0); show(this.adaptB, waits); say(this.adaptB, waits > 1 ? `Adapt ${waits}` : 'Adapt'); show(this.askDot, R.st.unread > 0); this.findE.forEach((e, i) => show(e, i < R.st.finds)); show(this.hiveDot, false);
     this.paintTray(chain, army); this.lens();
   }
   // zoomed in, the controls make way for a line about what you are looking at
@@ -181,9 +181,14 @@ class App {
     const cam = this.field.cam, on = cam.zTo > 1.25; if (this._lens !== on) { this._lens = on; this.stageE.classList.toggle('close', on); } if (!on) { if (!this._told && !this.replay && !this.isOpen && !this.dialog.open && this.stage > 0 && this.field.bugs.length > 40) { this._told = true; let seen = null; try { seen = localStorage.getItem('swarm-to-scale:hint2'); localStorage.setItem('swarm-to-scale:hint2', '1'); } catch (e) { } if (!seen) { const touch = matchMedia('(pointer: coarse)').matches; this.toast(touch ? 'Hold a finger on an insect to read about it' : 'Point at an insect to read about it', null, 7000, touch ? 'Pinch or double-tap to look closer' : 'Scroll to look closer'); } } return; }
     const n = this.field.lookingAt(); if (!n) return; if (n === 'nest') { say(this.lookB, 'The nest'); say(this.lookS, 'Meat on the left, larvae on the right. Everything hatches from larvae.'); } else { say(this.lookB, `${this.num(this.unit(n).count())} ${this.unit(n).count().equals(1) ? this.unit(n).unittype.label : this.plural(n)}, level ${this.level(n)}`); say(this.lookS, `${this.does(n)}.`); }
   }
-  announce(n, line) { const u = this.unit(n), p = u.prod[0]; this.title.replaceChildren(h('span', { text: line }), h('b', { text: this.name(n) }), p && h('span', { text: this.does(n) })); this.title.classList.remove('on'); void this.title.offsetWidth; this.title.classList.add('on'); }
+  announce(n, line) { this.title.classList.remove('slow'); const u = this.unit(n), p = u.prod[0]; this.title.replaceChildren(h('span', { text: line }), h('b', { text: this.name(n) }), p && h('span', { text: this.does(n) })); this.title.classList.remove('on'); void this.title.offsetWidth; this.title.classList.add('on'); }
 
   // tap an egg to hatch as many as you can afford
+  // something new has come of it
+  woke(w) {
+    if (!w) return; if (w.kind === 'bond' && !w.first) { this.toast(`${w.n} is awake again`, null, 6000, w.t); return; }
+    this.title.replaceChildren(h('span', { text: w.kind === 'bond' ? 'Something woke in your swarm' : 'Your swarm has learned something' }), h('b', { class: 'words', text: w.n }), h('span', { text: w.t })); this.title.classList.remove('on', 'slow'); void this.title.offsetWidth; this.title.classList.add('on', 'slow'); this.field.mutate(CHAIN.concat(ARMY)); this.wait = {}; this._stale = 0;
+  }
   paintTray(chain, army) {
     const next = ARMY.find(n => !this.owned(n)), fresh = next && this.buyable(this.unit(next)) && this.visible(this.unit(next)) && this.unit(next).isCostMet() ? [next] : [], show5 = [...chain.slice(0, 3), ...army.slice(0, fresh.length && innerWidth < 800 ? 1 : 2), ...fresh].filter(n => this.buyable(this.unit(n))), keep = show5.map(n => this.eggFor(n, fresh.includes(n)));
     keep.forEach((e, i) => { if (this.tray.children[i] !== e) this.tray.insertBefore(e, this.tray.children[i] || null); }); while (this.tray.children.length > keep.length) this.tray.lastChild.remove();
@@ -197,7 +202,11 @@ class App {
   flow(n, your) { const u = this.unit(n), p = this.makes(n); if (!p) return ''; const [q, per] = this.rate(u.totalProduction()[p], { prod: u }), one = u.count().equals(1); return `${your ? 'Your ' : ''}${this.some(u.count().floor(), n)} ${this.verb(p, one)} ${this.clean(q)} ${this.plural(p)} ${this.a(per)}`; }
   // every upgrade bought for a creature is one level
   bought(n, what) { return this.unit(n).upgrades.list.reduce((a, p) => what.test(p.name) ? a + (+p.count() || 0) : a, 0); }
-  level(n) { return 1 + this.bought(n, /(prod|twin|empower)$/); }
+  level(n) { return this.R.level(n); }
+  skin(n) { return [n, ...this.R.strains(n)].join('~'); }
+  // "nurse drones", once they are
+  strain(n) { return this.R.strains(n).map(k => ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n); }
+  strainText(k, n) { return ARMY.includes(n) && STRAINS[k].ta || STRAINS[k].t; }
   // what those levels did
   grown(n) {
     const fast = this.bought(n, /prod$/), twins = this.bought(n, /twin$/), l = []; if (this.bought(n, /empower$/)) l.push('they were empowered'); if (fast) l.push(`upgrades made it ${this.num(this.D.pow(2, fast))} times better`); if (twins) l.push(`each larva hatches ${this.num(this.unit(n).twinMult())}`);
@@ -211,7 +220,7 @@ class App {
       const p = this.makes(n), x = r.made.getContext('2d'); x.translate(30, 30); if (p === 'territory') { x.strokeStyle = INK; x.lineWidth = 5; x.lineCap = 'round'; x.setLineDash([0.5, 8.6]); x.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, R = 18 + 2 * Math.sin(a * 3 + 1); x.lineTo(Math.cos(a) * R, Math.sin(a) * R); } x.stroke(); } else if (p) { if (p !== 'meat') x.rotate(-Math.PI / 2); x.scale(40, 40); drawBug(x, p === 'meat' ? '@meat' : p, 0.8, p === 'meat' ? PALE : INK, p === 'meat' ? INK : PALE); } r.made.hidden = !p;
       say(r.job, p === 'meat' ? 'gather meat' : p === 'territory' ? 'take territory' : p ? `make ${this.plural(p)}` : '');
     }
-    if (r.isNew !== isNew) { r.isNew = isNew; r.e.classList.toggle('new', isNew); const x = r.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 104, 104); x.translate(52, 54); x.rotate(-Math.PI / 2); x.scale(76, 76); drawBug(x, n, 0.8, isNew ? INK : PALE, isNew ? PALE : INK); }
+    const skin = this.skin(n); if (r.isNew !== isNew || r.skin !== skin) { r.isNew = isNew; r.skin = skin; r.e.classList.toggle('new', isNew); const x = r.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 104, 104); x.translate(52, 54); x.rotate(-Math.PI / 2); x.scale(76, 76); drawBug(x, skin, 0.8, isNew ? INK : PALE, isNew ? PALE : INK); }
     const u = this.unit(n), can = u.isCostMet(), many = can ? this.D.max(1, u.maxCostMet(1).floor()).times(u.twinMult()) : null, wait = can ? '' : this.waiting(n, () => Math.max(...u.eachCost().map(x => x.unit.count().greaterThanOrEqualTo(x.val) ? 0 : +x.unit.estimateSecsUntilEarned(x.val))));
     say(r.nm, cap1(isNew ? u.unittype.label : this.plural(n)) + (u.suffix ? ' ' + u.suffix : '')); say(r.s, isNew ? 'new' : this.num(this.seen(n))); show(r.lv, !isNew); say(r.lv, `Lv ${this.level(n)}`); say(r.tag, can ? `+${this.num(many)}` : wait || 'later'); r.e.classList.toggle('can', can); const p = `${Math.round((can ? 1 : this.part(u.eachCost())) * 100)}%`; if (r.p !== p) { r.p = p; r.i.style.setProperty('--p', p); }
     const l = `${can ? `Hatch ${this.some(many, n)}` : `${this.name(n)}: ${wait ? `ready in ${wait}` : 'not enough yet'}`}. ${this.does(n)}`; if (r.l !== l) { r.l = l; r.lay.setAttribute('aria-label', l); r.info.setAttribute('aria-label', `About ${this.plural(n)}: you have ${this.num(u.count())}`); } return r.e;
@@ -248,7 +257,7 @@ class App {
   row(key, make) {
     let r = this.rows.get(key); if (r) return r;
     r = { b: h('b'), s: h('span'), em: h('em', { hidden: true }), count: h('div', { class: 'count' }), i: h('i'), t: h('s'), nm: h('span') };
-    let pic = null; const face = make.pic || key; if (BUGS[face] || STOCK[face]) { pic = h('canvas', { width: 84, height: 84, 'aria-hidden': 'true' }); const x = pic.getContext('2d'); x.translate(41, 42); x.scale(62, 62); if (STOCK[face]) x.scale(0.8, 0.8); drawBug(x, face, 0.8, STOCK[face] ? PALE : INK, STOCK[face] ? INK : PALE); }
+    let pic = null; const face = make.pic || key; if (BUGS[face] || STOCK[face]) { pic = h('canvas', { width: 84, height: 84, 'aria-hidden': 'true' }); const x = pic.getContext('2d'); x.translate(41, 42); x.scale(62, 62); if (STOCK[face]) x.scale(0.8, 0.8); drawBug(x, STOCK[face] ? face : this.skin(face), 0.8, STOCK[face] ? PALE : INK, STOCK[face] ? INK : PALE); }
     r.who = h('button', { class: 'who' + (pic ? ' bug' : ''), onclick: () => this.toggle(key) }, pic, r.b, r.s); r.buy = h('button', { class: 'buy', onclick: () => { make.buy(); } }, r.i, r.t);
     r.line = h('div', { class: 'line' }, r.who, r.count, r.buy); r.more = h('div', { class: 'more', hidden: true }); r.e = h('div', { class: 'row' }, r.line, r.more); r.make = make; this.rows.set(key, r); return r;
   }
@@ -331,7 +340,7 @@ class App {
 
   // ---- sheets
   sheet(title, ...body) { this.live = null; this.dialog.replaceChildren(h('div', { class: 'sheet' }, h('header', {}, h('h2', { text: title }), h('button', { class: 'text', text: 'Close', onclick: () => this.dialog.close() })), body)); if (!this.dialog.open) this.dialog.showModal(); this.dialog.scrollTop = 0; }
-  pic(name, size, ink = INK, pale = PALE) { const c = h('canvas', { width: size * 2, height: size * 2, 'aria-hidden': 'true', style: `width:${size}px;height:${size}px;flex:none` }), x = c.getContext('2d'); x.translate(size, size); const k = size * 2 * (STOCK[name] ? 0.8 : 0.74); if (!STOCK[name]) x.rotate(-Math.PI / 2); x.scale(k, k); drawBug(x, name, 0.8, STOCK[name] ? pale : ink, STOCK[name] ? ink : pale); return c; }
+  pic(name, size, ink = INK, pale = PALE) { const c = h('canvas', { width: size * 2, height: size * 2, 'aria-hidden': 'true', style: `width:${size}px;height:${size}px;flex:none` }), x = c.getContext('2d'); x.translate(size, size); const k = size * 2 * (STOCK[name] ? 0.8 : /~/.test(name) ? 0.62 : 0.74); if (!STOCK[name]) x.rotate(-Math.PI / 2); x.scale(k, k); drawBug(x, name, 0.8, STOCK[name] ? pale : ink, STOCK[name] ? ink : pale); return c; }
   place(box, rows) { rows.forEach((r, i) => { if (box.children[i] !== r.e) box.insertBefore(r.e, box.children[i] || null); }); while (box.children.length > rows.length) box.lastChild.remove(); }
 
   // larvae first, then the biggest creatures, then the strongest soldiers
@@ -348,12 +357,12 @@ class App {
 
   // everything about one creature
   card(n) {
-    const now = h('p', { class: 'now' }), lv = h('p'), born = h('p'), into = h('p'), needs = h('div', { class: 'needs' }), acts = h('div', { class: 'acts' }), ups = h('div'), upsT = h('h3', { text: 'Upgrades' }), auto = h('input', { type: 'checkbox', onchange: () => this.R.setInstinct(n, auto.checked) }), autoL = h('label', { class: 'check' }, auto, 'Hatch these automatically, with a fifth of what you can afford');
+    const now = h('p', { class: 'now' }), lv = h('p'), strainE = h('div', { class: 'strain' }), born = h('p'), into = h('p'), needs = h('div', { class: 'needs' }), acts = h('div', { class: 'acts' }), ups = h('div'), upsT = h('h3', { text: 'Upgrades' }), auto = h('input', { type: 'checkbox', onchange: () => this.R.setInstinct(n, auto.checked) }), autoL = h('label', { class: 'check' }, auto, 'Hatch these automatically, with a fifth of what you can afford');
     const many = [['1', 0], ['25%', 0.25], ['Max', 1]].map(([t, part]) => { const b = h('button', { class: 'plain', onclick: () => { const u = this.unit(n); this.do(() => part ? this.cmd.buyMaxUnit({ unit: u, percent: part }) : this.cmd.buyUnit({ unit: u, num: new this.D(1) })); } }); b.share = part; b.t = t; return b; }); acts.append(...many);
     const army = ARMY.includes(n), i = (army ? ARMY : CHAIN).indexOf(n), above = !army && CHAIN[i + 1];
-    this.sheet(this.name(n), h('div', { class: 'intro' }, this.pic(n, 84), h('div', {}, h('p', { class: 'lead', text: `${this.does(n)}.` }), now)), lv, h('h3', { text: 'What goes into one' }), needs, acts, autoL, h('h3', { text: 'How it fits in' }), born, into, upsT, ups);
+    this.sheet(this.name(n), h('div', { class: 'intro' }, this.pic(this.skin(n), 84), h('div', {}, h('p', { class: 'lead', text: `${this.does(n)}.` }), now)), lv, strainE, h('h3', { text: 'What goes into one' }), needs, acts, autoL, h('h3', { text: 'How it fits in' }), born, into, upsT, ups);
     const live = this.live = () => {
-      const u = this.unit(n), have = u.count(), cost = u.eachCost(), can = u.isCostMet(), sells = this.buyable(u); say(now, have.lessThan(1) ? 'You have none yet.' : `${this.flow(n, true)}.`); lv.replaceChildren(h('strong', { text: `Level ${this.level(n)}. ` }), this.grown(n));
+      const u = this.unit(n), have = u.count(), cost = u.eachCost(), can = u.isCostMet(), sells = this.buyable(u); say(now, have.lessThan(1) ? 'You have none yet.' : `${this.flow(n, true)}.`); lv.replaceChildren(h('strong', { text: `Level ${this.level(n)}. ` }), this.grown(n)); const key = `${this.skin(n)} ${this.R.ripe().includes(n)}`; if (strainE.key !== key) { strainE.key = key; strainE.replaceChildren(...this.R.strains(n).map(k => h('p', {}, h('strong', { text: `${ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n} strain. ` }), this.strainText(k, n))), ...(this.R.ripe().includes(n) ? [h('button', { class: 'solid', text: 'Choose a strain', onclick: () => this.strainSheet(n) })] : [])); }
       if (needs.children.length !== cost.length) needs.replaceChildren(...cost.map(() => h('div', {}, h('span'), h('span'), h('i', {}, h('b'))))); cost.forEach((c, k) => { const [t, got, bar] = needs.children[k].children, x = c.unit.count(), ok = x.greaterThanOrEqualTo(c.val); say(t, this.some(c.val, c.unit.name)); say(got, ok ? `you have ${this.num(x)}` : `${this.num(c.val.minus(x).ceil())} to go`); bar.firstChild.style.width = `${ok ? 100 : Math.floor((+x.dividedBy(c.val) || 0) * 100)}%`; });
       let shown = new this.D(0); show(acts, sells); for (const b of many) { const c = can ? (b.share ? this.D.max(1, u.maxCostMet(b.share).floor()) : new this.D(1)).times(u.twinMult()) : null; b.disabled = !can; say(b, can ? `Hatch ${this.num(c)}${b.share === 1 ? ' (max)' : ''}` : b.t); show(b, !c || !b.share || c.greaterThan(shown)); if (c && c.greaterThan(shown)) shown = c; }
       show(autoL, sells && this.R.canInstinct(n)); auto.checked = !!this.R.st.instinct[n];
@@ -368,8 +377,8 @@ class App {
     const G = this.g, cost = (n, of) => { const c = this.unit(n).eachCost().find(c => c.unit.name === of); return c ? this.some(c.val, of) : ''; }, chain = CHAIN.filter(n => this.owned(n)).reverse(), army = ARMY.filter(n => this.owned(n)).reverse();
     const pace = (n) => { const v = this.unit(n).velocity(); if (v.isZero()) return ''; const [q, per] = this.rate(v, {}); return ` You are getting ${this.clean(q)} ${this.a(per)}.`; };
     const part = (id, face, title, text) => { const e = h('section', { class: 'part', id: 'about-' + id }, face ? this.pic(face, 46, INK, PALE) : h('i'), h('div', {}, h('h3', { text: title }), h('p', { text }))); return e; };
-    const doing = chain.concat(army).map(n => { const t = h('span', { text: this.flow(n) }), b = h('button', { onclick: () => this.card(n) }, this.pic(n, 30), t); b.n = n; b.t = t; return b; });
-    this.sheet('How it all works', h('p', { text: 'Leave it alone and your swarm grows. Look in now and then, hatch what you can, and evolve.' }),
+    const doing = chain.concat(army).map(n => { const t = h('span', { text: this.flow(n) }), b = h('button', { onclick: () => this.card(n) }, this.pic(this.skin(n), 30), t); b.n = n; b.t = t; return b; });
+    this.sheet('How it all works', h('p', { text: 'Leave it alone and your swarm grows. Look in now and then, hatch what you can, and evolve.' }), h('button', { class: 'plain wide notes', onclick: () => this.notesSheet() }, h('b', { text: 'Field notes' }), h('span', { text: `${this.R.found()[0]} uncovered` }), this.R.st.unread > 0 && h('i')),
       doing.length > 0 && [h('h3', { text: 'What everyone is doing' }), h('p', { text: 'Tap one to read more about it.' }), h('div', { class: 'doing' }, doing)],
       part('meat', '@meat', 'Meat', `Pays for every creature. Only drones gather it, so everything bigger is really a way to get more drones.${pace('meat')}`),
       part('larva', '@larva', 'Larvae', `Every creature hatches from a larva, so running out of them is what usually holds you back. Hatcheries bring more and cost meat. Expansions speed them up and cost territory.${pace('larva')}`),
@@ -377,7 +386,7 @@ class App {
       part('territory', 'swarmling', 'Soldiers and territory', `Soldiers make nothing themselves. They take territory, and territory buys expansions, which speed up your larvae. The dotted line on the ground is your border.${this.owned('swarmling') || army.length ? pace('territory') : ''}`),
       part('egg', null, 'The egg in the middle', 'Your next, bigger creature. It grows as you get closer to affording it, and the line under the swarm says what is missing. Tap it to see everything it needs.'),
       part('evolve', null, 'Evolve', 'Buys upgrades: drones that gather twice as much, larvae that hatch twins, more hatcheries. You see what each one does before you buy.'),
-      part('adapt', null, 'Adapt', 'At a million meat, and again every time you have a thousand times more, you pick one of three perks for this world.'),
+      part('adapt', null, 'Adapt', 'At a million meat, and again every time you have a thousand times more, you pick a perk for this world. The same button lights up when a creature is ready to take on a strain.'),
       part('finds', null, 'White eggs with a black outline', 'Brought back by your scouts, one every four hours. Up to three wait for you. Each holds about an hour of meat, larvae, territory or energy, and a meat one gives the whole food chain an hour of growth too.'),
       part('energy', 'moth', 'Energy', `Comes from nexuses, which you buy as upgrades. Spend it on spells in the Hive, such as a rush of larvae or skipping ahead in time. You can only hold so much, so it is worth using.${this.visible(this.unit('energy')) ? pace('energy') : ''}`),
       part('mutagen', 'bat', 'Mutagen and new worlds', 'Hatcheries and expansions sometimes turn up mutagen. It sleeps until you leave for a new world, which costs energy and starts you over with almost nothing. Then it wakes up and makes every swarm after that stronger.'),
@@ -385,13 +394,38 @@ class App {
     this.live = () => { for (const b of doing) say(b.t, this.flow(b.n)); }; if (at) { const e = this.dialog.querySelector('#about-' + at); if (e) { e.classList.add('here'); e.scrollIntoView({ block: 'start' }); } }
   }
 
-  draftSheet() {
-    const offer = this.R.draft(); if (!offer) return;
-    this.sheet('Choose an adaptation', h('p', { text: 'Your swarm has grown enough to change for good. Pick one of three. It lasts until you leave this world, and the next chance comes when you have a thousand times more meat.' }), offer.map(k => h('button', { class: 'option', onclick: () => { this.R.adapt(k); this.dialog.close(); this.sample(); this.toast(`${TRAITS[k].n} it is`); if (this.R.st.drafts > 0) this.draftSheet(); } }, h('b', { text: TRAITS[k].n }), h('span', { text: TRAITS[k].t }), this.R.has(k) > 0 && h('span', { class: 'plus', text: `You have ${this.R.has(k)}. They add up.` }))));
+  // whatever is waiting to be chosen: adaptations first, then creatures that are ready to change
+  adapt() { if (this.R.st.drafts > 0 || this.R.st.offer) { if (this.draftSheet()) return; } const n = this.R.ripe()[0]; if (n) this.strainSheet(n); else this.dialog.close(); }
+  // a nudge, and no more, unless you have seen this one before
+  stir(k, n) { const b = this.R.stirs(k, n); return b && h('span', { class: 'plus', text: this.R.st.seen.bonds[b] ? `Wakes ${BONDS[b].n}: ${BONDS[b].t.toLowerCase()}` : 'Something stirs.' }); }
+  strainSheet(n) {
+    const offer = this.R.offerFor(n), many = this.plural(n), again = this.R.strains(n).length, wild = Object.keys(this.R.st.seen.strains).length;
+    this.sheet(`Your ${many} are changing`, h('p', { text: again ? 'They have come so far that there is room for a second strain.' : wild ? 'Pick the strain they take on. It lasts until you leave this world.' : 'A creature that has been upgraded enough takes on a strain of its own. Pick one of three. It lasts until you leave this world.' }), offer.map(k => h('button', { class: 'option pick', onclick: () => {
+      this.do(() => this.R.become(n, k)); for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.dialog.close(); this.sample(); this.field.mutate([n]); if (this.R.ripe().length || this.R.st.drafts > 0) this.adapt(); else this.toast(`${cap1(many)}: ${(ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n).toLowerCase()} strain`, null, 5000);
+    } }, this.pic([this.skin(n), k].join('~'), 76), h('div', {}, h('b', { text: `${ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n}s` }), h('span', { text: this.strainText(k, n) }), this.stir(k, n)))));
   }
-  worldSheet() {
+  // what has been uncovered so far
+  notesSheet() {
+    const st = this.R.st, [got, all] = this.R.found(), hint = this.R.hint(), top = this.R.top(), up = this.R.bonds(); st.unread = 0;
+    const list = (o, has, line) => h('div', { class: 'list' }, Object.keys(o).filter(has).map(k => h('div', {}, h('b', { text: o[k].n }), h('span', { text: line(o[k], k) })))), left = (o, has) => { const n = Object.keys(o).filter(k => !has(k)).length; return n > 0 && h('p', { class: 'left', text: `${n} still unknown` }); };
+    const S = k => st.seen.strains[k], B = k => st.seen.bonds[k], H = k => st.habits[k], M = Object.keys(st.memory).filter(k => TRAITS[k]);
+    this.sheet('Field notes', h('p', { text: got ? `You have uncovered ${got} of ${all} things about your swarm.` : 'Nothing yet. A swarm keeps its secrets until it is ready.' }), hint && h('p', { class: 'hint', text: hint }),
+      h('h3', { text: 'Strains' }), h('p', { text: `A creature takes on a strain at level ${STRAIN_AT[0]}. Upgrades raise its level.` }), h('div', { class: 'strains' }, Object.keys(STRAINS).map(k => h('figure', { class: S(k) ? '' : 'dark' }, this.pic(S(k) ? `drone~${k}` : 'drone', 58), h('figcaption', { text: S(k) ? STRAINS[k].n : '?' })))),
+      h('h3', { text: 'Bonds' }), h('p', { text: 'Some adaptations and strains wake something when they live side by side.' }), list(BONDS, B, (b, k) => `${b.t}${up.includes(k) ? ' Awake now.' : ''}`), left(BONDS, B),
+      h('h3', { text: 'Habits' }), h('p', { text: 'Learned from how you play, and kept in every world.' }), list(HABITS, H, b => `${b.how} ${b.t}`), left(HABITS, H),
+      M.length > 0 && [h('h3', { text: 'Memories' }), h('p', { text: 'Adaptations carried over from worlds you left.' }), h('div', { class: 'list' }, M.map(k => h('div', {}, h('b', { text: TRAITS[k].n + (st.memory[k] > 1 ? ` ×${st.memory[k]}` : '') }), h('span', { text: TRAITS[k].t }))))]);
+    this.sample();
+  }
+  draftSheet() {
+    const offer = this.R.draft(); if (!offer) return false;
+    this.sheet('Choose an adaptation', h('p', { text: 'Your swarm has grown enough to change for good. Pick one. It lasts until you leave this world, and the next chance comes when you have a thousand times more meat.' }), offer.map(k => h('button', { class: 'option', onclick: () => { this.R.adapt(k); this.dialog.close(); this.sample(); this.toast(`${TRAITS[k].n} it is`); if (this.R.st.drafts > 0 || this.R.ripe().length) this.adapt(); } }, h('b', { text: TRAITS[k].n }), h('span', { text: TRAITS[k].t }), this.R.has(k) > 0 && h('span', { class: 'plus', text: `You have ${this.R.has(k)}. They add up.` }), this.stir(k)))); return true;
+  }
+  // before leaving: one adaptation comes along for good
+  worldSheet() { const l = this.R.keepable(), ok = this.unit('energy').count().greaterThanOrEqualTo(this.g.ascendCost()); if (!ok || !l.length) { this.worldsSheet(null); return; }
+    this.sheet('What should it remember?', h('p', { text: 'Leaving clears every adaptation and strain but one. The one you pick here comes along into every world from now on.' }), l.map(k => h('button', { class: 'option', onclick: () => this.worldsSheet(k) }, h('b', { text: TRAITS[k].n }), h('span', { text: TRAITS[k].t })))); }
+  worldsSheet(keep) {
     const ok = this.unit('energy').count().greaterThanOrEqualTo(this.g.ascendCost());
-    this.sheet('Choose a world', h('p', { text: ok ? 'Harsher worlds give more mutagen.' : `You need ${this.num(this.g.ascendCost())} energy to go. These three will wait for you.` }), this.R.worlds().map((w, i) => h('button', { class: 'option', disabled: !ok, onclick: () => { let done = null; this.do(() => { done = this.R.ascend(i, this.cmd); }); if (done) { this.dialog.close(); this.tab = 'meat'; this.drawer(false); this.sample(); this.toast(`Welcome to ${done.name}`); } } },
+    this.sheet('Choose a world', h('p', { text: ok ? 'Harsher worlds give more mutagen.' : `You need ${this.num(this.g.ascendCost())} energy to go. These three will wait for you.` }), this.R.worlds().map((w, i) => h('button', { class: 'option', disabled: !ok, onclick: () => { let done = null; this.do(() => { done = this.R.ascend(i, this.cmd, keep); }); if (done) { this.dialog.close(); this.tab = 'meat'; this.drawer(false); this.sample(); this.toast(`Welcome to ${done.name}`); } } },
       h('b', { text: w.name }), h('span', { text: GOOD[w.good].t }), w.bad && h('span', { class: 'bad', text: BAD[w.bad].t }), w.bonus > 0 && h('span', { class: 'plus', text: `${w.bonus * 100}% more mutagen` }))));
   }
   menuSheet() {
@@ -415,6 +449,7 @@ class App {
   }
 
   away() {
+    if (this.engine.away && this.engine.away.secs >= 28800) this.R.st.rest = 1;
     const { away, broken, backup } = this.engine; if (broken && backup) { this.sheet('Your save would not load', h('p', { text: 'Nothing has been overwritten yet. Copy this somewhere safe before you play on.' }), (() => { const t = h('textarea', { rows: 6 }); t.value = backup; return t; })()); return; }
     if (!away || !away.gains.length) return; const t = away.secs, [n, w] = t >= 172800 ? [Math.round(t / 86400), 'day'] : t >= 5400 ? [Math.round(t / 3600), 'hour'] : [Math.max(1, Math.round(t / 60)), 'minute'];
     // show the time away as a few seconds of growing

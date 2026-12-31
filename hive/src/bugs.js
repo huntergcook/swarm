@@ -51,9 +51,24 @@ const STOCK = {
   },
 };
 
+// the marks of each strain. A name with a strain looks like "drone~nurse".
+const BACKS = ['worker', 'breeder', 'nurse'];
+const UNDER = {
+  guard: (x, b) => { const [cx, rx, ry] = b.body[0]; for (let i = 0; i < 7; i++) { const a = Math.PI * (0.56 + i * 0.147), c = Math.cos(a), s = Math.sin(a), px = -s, py = c, w = 0.045; x.beginPath(); x.moveTo(cx + c * rx * 0.9 + px * w, s * ry * 0.9 + py * w); x.lineTo(cx + c * (rx + 0.17), s * (ry + 0.17)); x.lineTo(cx + c * rx * 0.9 - px * w, s * ry * 0.9 - py * w); x.fill(); } },
+  scout: (x, b, walk) => { const e = b.body[b.body.length - 1], hx = e[0] + e[1] * 0.6; x.lineWidth = 0.03; for (const s of [1, -1]) { const w = Math.sin(walk * 0.7 + s) * 0.04; x.beginPath(); x.moveTo(hx, s * e[2] * 0.4); x.quadraticCurveTo(hx + 0.3, s * 0.1, hx + 0.36, s * (0.3 + w)); x.stroke(); } },
+};
+const OVER = {
+  worker: (x, b, walk, ink, pale, [cx, rx, ry]) => { x.fillStyle = ink; x.beginPath(); x.ellipse(cx, 0, rx * 0.84, ry * 0.84, 0, 0, 7); x.fill(); x.strokeStyle = pale; x.lineWidth = Math.max(0.045, ry * 0.26); for (const s of [1, -1]) { x.beginPath(); x.moveTo(cx - rx * 0.55, s * ry * 0.36); x.lineTo(cx + rx * 0.55, s * ry * 0.36); x.stroke(); } },
+  breeder: (x, b, walk, ink, pale, [cx, rx, ry]) => { x.fillStyle = ink; x.beginPath(); x.ellipse(cx, 0, rx * 0.84, ry * 0.84, 0, 0, 7); x.fill(); x.fillStyle = pale; const r = Math.max(0.045, Math.min(rx, ry) * 0.34); for (const [u, v] of [[-0.42, 0], [0.24, 0.46], [0.24, -0.46]]) { x.beginPath(); x.ellipse(cx + u * rx, v * ry, r * 1.2, r, 0, 0, 7); x.fill(); } },
+  nurse: (x, b, walk, ink, pale, [cx, rx, ry]) => { x.fillStyle = ink; x.beginPath(); x.ellipse(cx, 0, rx * 0.84, ry * 0.84, 0, 0, 7); x.fill(); x.strokeStyle = pale; x.lineWidth = Math.max(0.045, Math.min(rx, ry) * 0.26); x.beginPath(); x.ellipse(cx, 0, rx * 0.5, ry * 0.52, 0, 0, 7); x.stroke(); },
+  scout: (x, b, walk, ink, pale) => { const e = b.body[b.body.length - 1], hx = e[0] + e[1] * 0.6; x.fillStyle = pale; for (const s of [1, -1]) { const w = Math.sin(walk * 0.7 + s) * 0.04; x.beginPath(); x.arc(hx + 0.36, s * (0.31 + w), 0.055, 0, 7); x.fill(); } },
+  butcher: (x, b, walk, ink, pale) => { const e = b.body[b.body.length - 1], hx = e[0] + e[1] * 0.5, y = e[2] * 0.7; x.fillStyle = pale; for (const s of [1, -1]) { const g = Math.sin(walk + s) * 0.03; x.beginPath(); x.moveTo(hx, s * y); x.quadraticCurveTo(hx + 0.22, s * (y + 0.22 + g), hx + 0.36, s * (0.05 + g)); x.quadraticCurveTo(hx + 0.2, s * (y + 0.06 + g), hx, s * y); x.fill(); } },
+  lantern: (x, b, walk, ink, pale) => { const [cx, rx, ry] = b.body[0], r = Math.min(0.12, Math.max(0.075, ry * 0.55)), at = cx - rx - r * 0.2; x.fillStyle = x.strokeStyle = pale; x.beginPath(); x.arc(at, 0, r, 0, 7); x.fill(); x.lineWidth = 0.03; const k = 1 + 0.12 * Math.sin(walk * 0.5); for (let i = 0; i < 5; i++) { const a = Math.PI * (0.64 + i * 0.18); x.beginPath(); x.moveTo(at + Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); x.lineTo(at + Math.cos(a) * r * 2 * k, Math.sin(a) * r * 2 * k); x.stroke(); } },
+};
+
 function drawBug(x, name, walk, ink, pale) {
   if (STOCK[name]) { STOCK[name](x, walk, ink, pale); return; }
-  const b = BUGS[name] || BUGS.drone, TAU = Math.PI * 2, blob = (cx, cy, rx, ry, a = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, a, 0, TAU); x.fill(); };
+  const [kind, ...marks] = name.split('~'), b = BUGS[kind] || BUGS.drone, TAU = Math.PI * 2, blob = (cx, cy, rx, ry, a = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, a, 0, TAU); x.fill(); };
   const mirror = (f) => { f(1); f(-1); };
   x.lineCap = x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = ink;
   const wide = Math.max(...b.body.map(s => s[2]));
@@ -83,6 +98,7 @@ function drawBug(x, name, walk, ink, pale) {
   if (b.spear2) { const h = b.body[0]; x.beginPath(); x.moveTo(h[0] - h[1] * 0.8, 0.05); x.lineTo(h[0] - h[1] - b.spear2, 0); x.lineTo(h[0] - h[1] * 0.8, -0.05); x.fill(); }
   if (b.claws) mirror(s => { const [cx, r] = b.claws, g = Math.sin(walk * 0.6 + s) * 0.1; x.lineWidth = 0.05; x.beginPath(); x.moveTo(0.16, s * 0.08); x.lineTo(cx, s * (0.16 + r * 0.7)); x.stroke(); x.save(); x.translate(cx + r * 0.5, s * (0.14 + r * 0.7)); x.scale(1, s); x.rotate(-0.5); x.beginPath(); x.arc(0, 0, r * 0.62, 0.5 + g, TAU - 0.15 - g); x.lineTo(r * 0.08, 0); x.fill(); x.restore(); });
 
+  for (const m of marks) if (UNDER[m]) UNDER[m](x, b, walk);
   for (const [cx, rx, ry] of b.body) blob(cx, 0, rx, ry);
   if (b.extra) for (const [cx, cy, r] of b.extra) blob(cx, cy, r, r);
 
@@ -94,6 +110,9 @@ function drawBug(x, name, walk, ink, pale) {
   if (b.web) { const [n, r] = b.web; x.lineWidth = 0.022; for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.26, c = (i + 2) / n * TAU + 0.26; x.beginPath(); x.moveTo(Math.cos(a) * r, Math.sin(a) * r); x.lineTo(Math.cos(c) * r, Math.sin(c) * r); x.stroke(); blob(Math.cos(a) * r, Math.sin(a) * r, 0.05, 0.05); } blob(0, 0, 0.07, 0.07); }
   if (b.crown) { const [n, r, s] = b.crown; for (let i = 0; i < n; i++) blob(Math.cos(i / n * TAU) * r, Math.sin(i / n * TAU) * r, s, s); }
   if (b.maw) { const r = b.maw; x.beginPath(); x.moveTo(0.46, -r * 0.95); x.quadraticCurveTo(0.14, 0, 0.46, r * 0.95); x.lineTo(0.36, r * 0.5); x.lineTo(0.42, r * 0.28); x.lineTo(0.3, 0); x.lineTo(0.42, -r * 0.28); x.lineTo(0.36, -r * 0.5); x.closePath(); x.fill(); }
+  // a second mark on the same insect goes on its shoulders instead of its back, and round ones wear theirs behind the eyes
+  let back = 0; for (const m of marks) if (OVER[m]) { const [cx, rx, ry] = b.body[0], one = b.body.length === 1, seg = i => one ? [cx + rx * (i ? 0.3 : -0.48), rx * 0.48, ry * 0.5] : b.body[i ? b.body.length - 1 : 0]; OVER[m](x, b, walk, ink, pale, BACKS.includes(m) ? seg(back++) : null); }
+  x.fillStyle = x.strokeStyle = pale;
   for (const [ex, ey, r] of b.eyes || []) mirror(s => blob(ex, s * ey, r, r));
   for (const [ex, ey, r] of b.big || []) { x.fillStyle = pale; blob(ex, ey, r, r); x.fillStyle = ink; blob(ex + r * 0.22, ey, r * 0.48, r * 0.48); x.fillStyle = pale; blob(ex + r * 0.36, ey - r * 0.16, r * 0.13, r * 0.13); }
 }

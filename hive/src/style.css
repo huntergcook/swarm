@@ -20,7 +20,8 @@ h2, h3, p { margin: 0; }
 .stats { grid-column: 1 / -1; font-weight: 600; font-size: 14.5px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0 14px; }
 .stats > button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 0; margin: -3px 0; font-weight: 600; }
 .keys { display: flex; gap: 8px; align-self: start; }
-.ask { width: 44px; padding: 0; font-size: 20px; font-weight: 800; }
+.ask i { position: absolute; right: -1px; top: -1px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2.5px var(--ink); }
+.ask { position: relative; width: 44px; padding: 0; font-size: 20px; font-weight: 800; }
 .have { text-align: left; justify-self: start; }
 .stats canvas { width: 20px; height: 20px; }
 .ink, .pale { height: 44px; padding: 0 18px; border-radius: 22px; font-weight: 700; font-size: 16px; white-space: nowrap; transition: transform .09s; }
@@ -37,6 +38,7 @@ h2, h3, p { margin: 0; }
 .f0 { translate: calc(var(--big) * -.95) calc(var(--big) * 1.75); }
 .f1 { translate: calc(var(--big) * .95) calc(var(--big) * 1.75); animation-delay: -.9s; }
 .f2 { translate: 0 calc(var(--big) * 2.05); animation-delay: -1.8s; }
+.f3 { translate: 0 calc(var(--big) * -1.9); animation-delay: -.4s; }
 @keyframes find { 0%, 72%, 100% { rotate: 0deg; } 77%, 87% { rotate: -11deg; } 82%, 92% { rotate: 11deg; } }
 
 .foot { position: absolute; inset: auto 0 0; padding: 0 10px max(12px, env(safe-area-inset-bottom)); pointer-events: none; }
@@ -89,6 +91,25 @@ h2, h3, p { margin: 0; }
 .hud .have, .stats { transition: opacity .25s; }
 .close .have, .close .stats { opacity: 0; }
 .close .look { opacity: 1; visibility: visible; pointer-events: auto; }
+
+/* strains, and the notes on what has been uncovered */
+.option.pick { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; }
+.pick canvas, .strains canvas { background: var(--ground); border-radius: 14px; }
+.strain p { margin-top: 6px; }
+.strain strong { color: var(--ink); }
+.strain .solid { margin-top: 10px; padding: 0 18px; }
+.sheet .hint { font-style: italic; color: var(--ink); margin-top: 8px; }
+.sheet .left { margin-top: 8px; font-size: 14.5px; }
+.strains { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px; margin-top: 10px; }
+.strains figure { margin: 0; text-align: center; font-size: 14px; font-weight: 600; }
+.strains canvas { display: block; margin: 0 auto 3px; }
+.strains .dark canvas { background: none; filter: opacity(.13); }
+.strains .dark { color: var(--soft); }
+.notes { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.notes span { margin-left: auto; color: var(--soft); font-weight: 500; }
+.notes i { width: 9px; height: 9px; border-radius: 50%; background: var(--ground); box-shadow: 0 0 0 1.5px var(--ink); }
+.title.slow.on { animation-duration: 6.5s; }
+.title .words { font-size: clamp(38px, 10vw, 74px); }
 
 /* explanations */
 .intro { display: flex; align-items: center; gap: 16px; margin: 8px 0 4px; }
