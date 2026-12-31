@@ -163,12 +163,13 @@ class Rules {
 
   // Upgrades worth taking without a second thought. Many are paid for in creatures, the same
   // ones the next egg needs, so this leaves out any that cost over a fifth of a kind you own,
-  // or over half your meat. Those are still in the Hive for anyone who wants them.
+  // or over half your meat, and any that gives up your soldiers for stronger ones. Evolve lists
+  // those separately, for the player to decide.
   easyShare(u) {
     return Math.min(...u.cost.map(c => CHAIN.includes(c.unit.name) || ARMY.includes(c.unit.name) ? 0.2 : c.unit.name === 'meat' ? 0.5 : 1));
   }
   easyCount(u) { return u.maxCostMet(this.easyShare(u)).floor(); }
-  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !this.easyCount(u).lessThan(1)); }
+  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !/empower$/.test(u.name) && !this.easyCount(u).lessThan(1)); }
 
   // ---- automatic hatching: every 8 seconds, with a fifth of what you can afford
   canInstinct(n) { return !!this.st.instinct[n] || this.g.unit(n).count().greaterThanOrEqualTo(100); }

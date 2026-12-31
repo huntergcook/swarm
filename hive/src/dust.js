@@ -13,11 +13,10 @@ uniform vec4 uRaid;       // what is being eaten: centre, radius, how many have 
 uniform vec4 uHand;       // a finger on the ground, the same way
 uniform vec4 uRing;       // a wave through the crowd: radius, width, push, whiteness
 uniform vec4 uSalt;
-uniform vec4 uPour;       // which bugs are just out of the egg, and how far they have got
 uniform vec4 uLand;       // the border: half width, half height, and whether these are soldiers who walk it
 uniform vec3 uCam;        // the point in the middle of the screen, and the zoom
 uniform vec2 uView, uHome, uGuard;
-uniform float uT, uDpr, uSize, uBox, uFront, uFade, uCarry;
+uniform float uT, uDpr, uSize, uBox, uFront, uFade, uCarry, uEgg;
 uniform int uFirst;
 out vec3 vH; out float vWhite, vLoad;
 
@@ -47,9 +46,8 @@ vec2 place(float t, vec4 s) {
 void main() {
   vec4 s = fract(aS + uSalt); float id = float(gl_VertexID - uFirst);
   vec2 p = place(uT, s), d = place(uT + .05, s) - p;
-  float born = clamp((uFront - id) / (uFront * .1 + 30.), 0., 1.); // the newest run out from the egg
-  float mine = fract(s.w * 9.7 - uPour.x); if (mine < uPour.y) born = min(born, clamp(uPour.z * 1.6 - s.x * .6, 0., 1.));
-  float o = 1. - (1. - born) * (1. - born); if (born < 1.) d = mix(p - uHome, d, born * born); p = mix(uHome, p, o);
+  // the newest grow in where they stand, or run out from the egg if they were just hatched
+  float born = clamp((uFront - id) / (uFront * .3 + 50.), 0., 1.), o = mix(1., 1. - (1. - born) * (1. - born), uEgg); if (born < 1.) d = mix(p - uHome, d, mix(1., born * born, uEgg)); p = mix(uHome, p, o);
   vec2 c = p - uHome; float far = max(length(c), 1.), w = exp(-pow((far - uRing.x) / uRing.y, 2.)); p += c / far * w * uRing.z;
   float l = max(length(d), 1e-5), scale = uFade * min(1., born * 6.);
   vH = vec3(d / l, floor(fract(uT * (13. + uSize * 1.3) * .75 / max(uSize, .6) + s.y * 7.) * 4.)); vWhite = w * uRing.w;
@@ -120,7 +118,7 @@ class Dust {
   }
   salt(name) { let q = 7; for (const ch of name) q = (q * 31 + ch.charCodeAt(0)) % 9973; return [q / 9973, (q * 7.13) % 1, (q * 3.77) % 1, (q * 5.31) % 1]; }
 
-  // groups: { name, dust (how many now), front (how far the birth wave has got), army, pour, makes }
+  // groups: { name, dust (how many now), front (how far the birth wave has got), army, hatch, makes }
   draw(f, groups) {
     const gl = this.gl, W = f.cv.width, H = f.cv.height, z = f.cam.z; if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.made = 0;
     // points vanish when their middle leaves the view, so the view is made a little larger than the canvas
@@ -136,7 +134,7 @@ class Dust {
       }
       gl.uniform4f(u.uRoom, f.hx + c.x, f.hy + c.y, c.r, c.seed); gl.uniform4f(u.uPath, f.hx + c.qx, f.hy + c.qy, f.hx + c.ex, f.hy + c.ey); gl.uniform4f(u.uLand, f.landX, f.landY, g.army ? 1 : 0, 0); gl.uniform1f(u.uCarry, g.makes === 'meat' ? 1 : 0); gl.uniform1f(u.uFade, fade);
       gl.uniform4fv(u.uSalt, this.salt(g.name)); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); gl.uniform1f(u.uHalo, size > 12 ? 2.6 : 0); gl.uniform1f(u.uFront, g.front); gl.uniform1i(u.uFirst, first);
-      const q = g.pour; gl.uniform4f(u.uPour, q ? q.at : 0, q ? q.part : 0, q ? q.k : 1, 0);
+gl.uniform1f(u.uEgg, g.hatch > 0 || f.flood ? 1 : 0);
       if (k) gl.bindTexture(gl.TEXTURE_2D, k.tex); gl.drawArrays(gl.POINTS, first, n); this.drawn += n; first = (first + n) % Math.max(1, this.seeds - 1);
     }
   }

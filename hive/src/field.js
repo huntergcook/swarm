@@ -46,20 +46,22 @@ class Field {
     const gpu = this.dust.ready(), table = gpu ? CAPS : CAPS_ALONE, area = this.landX * this.landY * Math.PI || 1, only = list.filter(q => !q.army).length < 2 ? 2.4 : 1, seen = new Set(); let asked = 0;
     for (const q of list) {
       const cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (!cap && !gpu) continue; seen.add(q.name);
-      let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army });
+      let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army, hatch: this.settled ? 4 : 0, guests: 0 });
       Object.assign(g, { age: q.age, makes: q.makes, label: q.label, sum: q.sum, want: Math.min(q.count, Math.round(cap * (q.age ? 1 : only) * this.roomy * this.load * (0.12 + 0.88 * (1 - Math.exp(-q.laps / 3.2))))) });
       g.sizeTo = this.big * (q.army ? 0.66 : 1) * Math.pow(STEP, q.age); if (!g.size) g.size = g.sizeTo;
       // more of them with every factor of ten, for as long as the numbers keep going
       g.ask = gpu && q.age > 1 ? Math.min(Math.max(0, q.count - g.want), cover(q.age, q.army) * area / inkOf(Math.max(SPECK, g.sizeTo)) * (0.06 + 0.94 * (1 - Math.exp(-q.laps / 9)))) : 0; asked += g.ask;
     }
-    const share = Math.min(1, this.budget / Math.max(1, asked)); this.asked = asked; for (const g of this.groups.values()) { if (!seen.has(g.name)) { g.want = 0; g.ask = 0; } 
-      // a chamber holds only so many before it is a solid blot; a bigger one means more of them
-      const c = this.colony.room(g.name); g.dustTo = Math.min((g.ask || 0) * share, c ? 60 + 1.15 * Math.PI * c.to * c.to / (0.6 * inkOf(Math.max(SPECK, g.sizeTo))) : 1e9); }
+    this.asked = asked; for (const g of this.groups.values()) if (!seen.has(g.name)) { g.want = 0; g.ask = 0; } this.fit();
+    if (gpu && !this.crowded) { this.crowded = true; if (this.t < 8) this.settled = false; } // the graphics card has just come up: put everyone in place again
     this.creepTo = 0.76 + 0.24 * (1 - Math.exp(-territory / 13));
   }
+  // a chamber holds only so many before it is a solid blot; a bigger one means more of them
+  fit() { const share = Math.min(1, this.budget / Math.max(1, this.asked)); for (const g of this.groups.values()) { const c = this.colony.room(g.name); g.dustTo = Math.min((g.ask || 0) * share, c ? 60 + 1.15 * Math.PI * c.to * c.to / (0.6 * inkOf(Math.max(SPECK, g.sizeTo))) : 1e9); } }
   setEgg(name, part, ready) { const e = this.egg; if (e.name !== name) { e.name = name; e.show = 0; } e.part = part; e.ready = ready; }
-  // a few newborns run out of the egg however big the numbers already are
-  born(name, n) { const g = this.groups.get(name); if (!g) return; g.burst = Math.min(40, (g.burst || 0) + n); if (g.dust > 200) g.pour = { at: Math.random(), part: 0.12, k: 0 }; this.egg.beat = 1; }
+  // only the newly hatched come out of the egg. If there are already too many to draw one more,
+  // a few newborns run to their chamber and disappear into the crowd there.
+  born(name, n) { const g = this.groups.get(name); this.egg.beat = 1; if (!g) return; g.hatch = 3; g.guests = clamp(1 + Math.round(Math.log10(Math.max(1, n))), 1, 7); }
   evolve(name, stage) { // a bigger creature: new ground, and everything else shrinks a step
     this.wipe = { from: this.ground, t: 0 }; this.ground = stage % GROUNDS.length; this.zoomTo += Math.log(1 / STEP); this.egg.beat = 2; this.egg.show = 0;
     this.wave = { r: 0, w: 70, push: 46, white: 0 }; for (let i = 0; i < 26; i++) this.bit(this.hx, this.hy, rnd(TAU), rnd(120, 420), rnd(3, 9), null);
@@ -146,20 +148,35 @@ class Field {
   }
 
   // ---- the bugs
-  spawnBug(g) {
+  spawnBug(g, fromEgg) {
     const a = rnd(TAU), job = rnd(), alone = this.groups.size < 3; let role = 'room';
     if (g.army) role = job < 0.7 ? 'patrol' : 'room'; else if (g.age === 0 && !alone) role = job < 0.6 ? 'roam' : 'room'; else role = job < 0.14 ? 'forage' : job < 0.44 ? 'walk' : job < 0.66 ? 'hunt' : 'room';
-    return { g, role, x: this.hx + Math.cos(a) * 6, y: this.hy + Math.sin(a) * 6, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, a, s: 0, u: rnd(), o: rnd(TAU), way: rnd() < 0.86 ? 1 : -1, agile: rnd(1.6, 4.2), walk: rnd(4), wob: rnd(TAU), line: Math.floor(rnd(3)), f: rnd(), out: rnd() < 0.5, full: false, white: 0, to: null, stay: 0 };
+    const b = { g, role, x: this.hx + Math.cos(a) * 6, y: this.hy + Math.sin(a) * 6, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, a, s: 0, u: rnd(), o: rnd(TAU), way: rnd() < 0.86 ? 1 : -1, agile: rnd(1.6, 4.2), walk: rnd(4), wob: rnd(TAU), line: Math.floor(rnd(3)), f: rnd(), out: rnd() < 0.5, full: false, white: 0, to: null, stay: 0, guest: false, t: 0 };
+    if (!fromEgg) { const hand = this.hand; this.hand = null; const [x, y] = this.heading(b, 0); this.hand = hand; b.x = x; b.y = y; b.vx = b.vy = 0; } return b;
   }
-  populate() {
-    const have = new Map(); for (const b of this.bugs) if (!b.dying) have.set(b.g, (have.get(b.g) || 0) + 1);
+  populate(dt) {
+    const have = new Map(); for (const b of this.bugs) if (!b.dying && !b.guest) have.set(b.g, (have.get(b.g) || 0) + 1);
     for (const g of this.groups.values()) {
-      let n = have.get(g) || 0, add = Math.min(g.want - n, g.burst ? 6 : 10); if (g.burst > 0 && add <= 0) add = Math.min(2, Math.ceil(g.burst / 6)); if (g.burst) g.burst = Math.max(0, g.burst - Math.max(add, 1));
-      for (let i = 0; i < add; i++) this.bugs.push(this.spawnBug(g));
-      for (let i = 0, over = Math.min(n + Math.max(0, add) - g.want, 6); i < over; i++) { const b = this.bugs.find(q => q.g === g && !q.dying); if (b) b.dying = true; }
+      const n = have.get(g) || 0, egg = g.hatch > 0 || this.flood; g.hatch -= dt; if (!egg && g.want && !this.colony.room(g.name)) continue; // its chamber is not dug yet
+      const add = Math.max(0, Math.min(g.want - n, egg ? 6 : 10)); for (let i = 0; i < add; i++) this.bugs.push(this.spawnBug(g, egg)); g.guests = Math.max(0, g.guests - add);
+      if (egg && !add && g.guests > 0 && (g.wait = (g.wait || 0) - dt) <= 0) { g.wait = 0.09; g.guests--; const b = this.spawnBug(g, true); b.guest = true; b.role = 'room'; this.bugs.push(b); }
+      for (let i = 0, over = Math.min(n - g.want, 6); i < over; i++) { const b = this.bugs.find(q => q.g === g && !q.dying && !q.guest); if (b) b.dying = true; }
       if (!g.want && !n && g.dust < 1 && !g.dustTo) this.groups.delete(g.name);
     }
+    for (const b of this.bugs) if (b.guest) { b.t += dt; const c = this.colony.room(b.g.name); if (b.t > 7 || (b.t > 0.8 && c && Math.hypot(b.x - this.hx - c.x, b.y - this.hy - c.y) < Math.max(14, c.r * 0.8))) b.dying = true; }
   }
+  // a colony that was already here when the page opened is found in place, not hatched all over again
+  arrive() {
+    this.settled = true; this.creep = this.creepTo; this.land(); this.nest = 0; for (const s of Object.values(this.stock)) { s.n = s.to; for (let i = 0; i < 24; i++) this.heap(0.2); }
+    for (const g of this.groups.values()) { g.size = g.sizeTo; g.hatch = g.guests = 0; } const wants = this.wants(); for (let i = 0; i < 320; i++) this.colony.update(0.05, wants, this.landX, this.landY, this.nest, true);
+    this.fit(); this.bugs = []; for (const g of this.groups.values()) { g.dust = g.dustTo; g.front = g.dust * 1.5 + 80; for (let i = 0; i < g.want; i++) { const b = this.spawnBug(g, false); b.s = 1; this.bugs.push(b); } }
+  }
+  land() { this.landX = this.creep * this.w * 0.5; this.landY = this.creep * (this.ry + 6); }
+  // each kind asks for the ground its crowd needs
+  wants() {
+    const l = []; for (const g of this.groups.values()) if (g.want || g.dustTo > 1) l.push({ name: g.name, army: g.army, makes: g.makes, area: g.want * (g.army ? 0.3 : g.age === 0 && this.groups.size > 2 ? 0.4 : 0.86) * g.size * g.size * 0.5 + (g.ask || 0) * 0.6 * inkOf(Math.max(SPECK, g.size)) / 0.3 + 60 }); return l;
+  }
+
   // where a bug is heading: x, y, and how fast it may go
   heading(b, dt) {
     const g = b.g, size = g.size, { hx, hy, colony } = this, c = colony.room(g.name), top = 60 + 1500 / (size + 9);
@@ -178,11 +195,7 @@ class Field {
     const r = Math.max(4, c.r * Math.sqrt(clamp(b.u + Math.sin(this.t * 0.8 + b.wob) * 0.1, 0, 1)) - size * 0.1); b.o += b.way * dt * (0.12 + 16 / (r + 30)); return [hx + c.x + Math.cos(b.o) * r, hy + c.y + Math.sin(b.o) * r, top];
   }
   move(dt) {
-    // each kind asks for the ground its crowd needs
-    const crowd = new Map(); for (const b of this.bugs) if (b.role === 'room' || b.role === 'walk' || b.role === 'hunt') crowd.set(b.g, (crowd.get(b.g) || 0) + 1); const wants = [];
-    for (const g of this.groups.values()) if (g.want || g.dustTo > 1) wants.push({ name: g.name, army: g.army, makes: g.makes, area: (crowd.get(g) || 0) * g.size * g.size * 0.5 + (g.ask || 0) * 0.6 * inkOf(Math.max(SPECK, g.size)) / 0.3 + 60 });
-    if (!this.settled && wants.length) { this.settled = true; for (let i = 0; i < 320; i++) this.colony.update(0.05, wants, this.landX, this.landY, this.nest, true); }
-    this.colony.update(dt, wants, this.landX, this.landY, this.nest); this.reach(dt);
+    this.colony.update(dt, this.wants(), this.landX, this.landY, this.nest); this.reach(dt);
     if (this.raid && this.raid.gone) this.raid = null; if (!this.raid) this.raid = this.prey.find(p => p.kind !== 'moth' && p.t > 2 && p.t < p.life) || null;
     const hx0 = this.hx, hy0 = this.hy, hole = this.nest;
     for (const b of this.bugs) {
@@ -215,14 +228,15 @@ class Field {
 
   step(dt) {
     if (!this.w) return; this.keepUp(dt); const real = Math.min(dt, 0.05); this.cam.step(real); dt = real * (this.calm ? 0.45 : 1) * Math.pow(this.cam.z, -0.72); this.t += dt; const start = performance.now();
-    this.populate(); const e = Math.min(1, dt * 2.6); for (const g of this.groups.values()) {
+    if (!this.settled && this.groups.size) this.arrive();
+    this.populate(dt); const e = Math.min(1, dt * 2.6); for (const g of this.groups.values()) {
       g.size += (g.sizeTo - g.size) * e; g.dust = g.dustTo > g.dust ? Math.min(g.dustTo, g.dust + Math.max(20, (g.dustTo - g.dust) * 1.7, g.dustTo * 0.08) * dt) : g.dust + (g.dustTo - g.dust) * Math.min(1, dt * 2);
-      const full = g.dust * 1.15 + 40; g.front = Math.min(full, Math.max(g.front, g.dust * 0.8) + (full * 0.5 + 30) * dt); if (g.pour && (g.pour.k += dt * 0.55) >= 1) g.pour = null;
+      const full = g.dust * 1.5 + 80; g.front = Math.min(full, Math.max(g.front, g.dust * 0.8) + (full * 0.5 + 60) * dt);
     }
     if (this.wave) { this.wave.r += dt * 620; if (this.wave.r > Math.hypot(this.w, this.h) * 0.75) this.wave = null; }
     this.zoom += (this.zoomTo - this.zoom) * e; this.zoomTo += dt * 0.012; this.creep += (this.creepTo - this.creep) * Math.min(1, dt); if (this.wipe && (this.wipe.t += dt / 0.9) >= 1) this.wipe = null;
     const g = this.egg; g.beat = Math.max(0, g.beat - dt * 2.4); g.show = Math.min(1, g.show + dt * 1.6);
-    this.landX = this.creep * this.w * 0.5; this.landY = this.creep * (this.ry + 6); this.heap(dt); this.move(dt); this.chew(dt);
+    this.land(); this.heap(dt); this.move(dt); this.chew(dt);
     for (const b of this.bits) { b.t += dt; const pull = b.home ? clamp((b.t - 0.25) * 5, 0, 14) : 0; if (pull) { b.vx += ((this.hx - b.x) * 5 - b.vx) * Math.min(1, dt * pull); b.vy += ((this.hy - b.y) * 5 - b.vy) * Math.min(1, dt * pull); } else { b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; if (b.home && Math.hypot(b.x - this.hx, b.y - this.hy) < 18) { b.t = 9; g.beat = Math.max(g.beat, 0.45); } }
     this.bits = this.bits.filter(b => b.t < (b.home ? 1.6 : 0.8)); for (const p of this.pops) p.t += real; this.pops = this.pops.filter(p => p.t < 2.2);
     for (const r of this.rings) { const was = r.r; r.r += dt * 620; for (const b of this.bugs) if (r.names.includes(b.g.name)) { const d = Math.hypot(b.x - r.x, b.y - r.y); if (d >= was && d < r.r) b.white = 0.28; } } this.rings = this.rings.filter(r => r.r < Math.max(this.w, this.h));

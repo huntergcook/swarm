@@ -15,8 +15,9 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 | **Coming back** | The time you were away plays as a few seconds of growing. |
 | **Finds** | Scouts bring something back every four hours and hold up to three. Each is worth an hour of what it holds. |
 | **Eggs** | Tap a creature to hatch as many as you can afford. Undo works for 30 seconds. |
-| **Evolve** | Buys every upgrade you can afford. |
+| **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. |
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
+| **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
 | **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
 
 Also new: adaptations (one of three perks at a million meat and every thousandfold after), a choice of three worlds when you ascend, and creatures and upgrades that can buy themselves.
