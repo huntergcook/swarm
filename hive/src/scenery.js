@@ -33,6 +33,7 @@ Object.assign(Field.prototype, {
   colour() { return this.shade(GROUNDS[this.ground]); },
   earth() { return this.shade(WILDS[this.ground]); },
   floor() { return this.side ? this.colour() : mixHex(this.earth(), INK, 0.09); }, // what has been dug out is a shade deeper than the earth around it
+  groundRGB() { const c = this.colour(); return [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255); },
   floorRGB() { const i = this.wipe && this.wipe.t < 0.4 ? this.wipe.from : this.ground, q = this.shade((this.side ? GROUNDS : WILDS)[i]), c = this.side ? q : mixHex(q, INK, 0.09); return [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255); },
 
   // ---- where things are

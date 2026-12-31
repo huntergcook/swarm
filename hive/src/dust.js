@@ -156,16 +156,24 @@ class Dust {
 
   build() {
     const gl = this.gl; this.par = gl.getExtension('KHR_parallel_shader_compile'); this.note(Date.now()); this.max = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
-    this.programs = [[DUST_VS, DUST_SPRITE], [DUST_VS, DUST_SPECK], [CROWD_VS, CROWD_FS], [DUST_VS, DUST_TINY]].map(([vs, fs]) => { const P = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(P, s); } gl.linkProgram(P); return { P, u: null }; });
+    this.programs = [[DUST_VS, DUST_SPRITE], [DUST_VS, DUST_SPECK], [CROWD_VS, CROWD_FS], [DUST_VS, DUST_TINY]].map(q => this.compile(...q)); this.lamps = null; this.unlit = false; this.light ? this.light.forget() : this.light = new Light(gl);
+  }
+  compile(vs, fs) { const gl = this.gl, P = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(P, s); } gl.linkProgram(P); return { P, u: null }; }
+  built(p) { return !this.par || this.gl.getProgramParameter(p.P, this.par.COMPLETION_STATUS_KHR); }
+  names(p) {
+    const gl = this.gl; if (!gl.getProgramParameter(p.P, gl.LINK_STATUS)) { console.warn('[Swarm to Scale]', gl.getAttachedShaders(p.P).map(s => gl.getShaderInfoLog(s)).join(' ').slice(0, 500), gl.getProgramInfoLog(p.P)); return false; }
+    p.u = {}; for (let i = 0, n = gl.getProgramParameter(p.P, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p.P, i).name; p.u[name.replace('[0]', '')] = gl.getUniformLocation(p.P, name); } gl.useProgram(p.P); for (const [n, unit] of [['uTex', 0], ['uS', 1], ['uMums', 3], ['uS0', 5], ['uS1', 6]]) if (p.u[n]) gl.uniform1i(p.u[n], unit); return true;
+  }
+  // the shaders with the light in them are only built once the swarm has begun to turn solid
+  lit(look) {
+    if (!this.ok || !(look > 0.04) || this.unlit || this.dim || !this.light.able) return false; if (this.lamps && this.lamps[0].u) return true; if (!this.lamps) { this.lamps = [this.compile(DUST_VS, LIT_DUST()), this.compile(LIT_VS, LIT_FS())]; return false; }
+    if (!this.lamps.every(p => this.built(p))) return false; if (!this.lamps.every(p => this.names(p))) { this.unlit = true; return false; } const gl = this.gl; this.few = gl.createVertexArray(); this.ink = gl.createBuffer(); gl.bindVertexArray(this.few); gl.bindBuffer(gl.ARRAY_BUFFER, this.ink); for (const l of [0, 1]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, l * 16); gl.vertexAttribDivisor(l, 1); } gl.bindVertexArray(this.vao); return true;
   }
   // the shaders are built in the background; until then the field manages without
   ready() {
     if (this.ok) return true; const gl = this.gl; if (!gl || !this.programs || gl.isContextLost()) return false;
-    if (this.par ? this.programs.some(p => !gl.getProgramParameter(p.P, this.par.COMPLETION_STATUS_KHR)) : !this.waited) { this.waited = true; return false; }
-    for (const p of this.programs) {
-      if (!gl.getProgramParameter(p.P, gl.LINK_STATUS)) { console.warn('[Swarm to Scale]', gl.getAttachedShaders(p.P).map(s => gl.getShaderInfoLog(s)).join(' ').slice(0, 500), gl.getProgramInfoLog(p.P)); this.programs = null; this.note(0); return false; }
-      p.u = {}; for (let i = 0, n = gl.getProgramParameter(p.P, gl.ACTIVE_UNIFORMS); i < n; i++) { const name = gl.getActiveUniform(p.P, i).name; p.u[name.replace('[0]', '')] = gl.getUniformLocation(p.P, name); } gl.useProgram(p.P); for (const [n, unit] of [['uTex', 0], ['uS', 1], ['uMums', 3]]) if (p.u[n]) gl.uniform1i(p.u[n], unit);
-    }
+    if (this.par ? this.programs.some(p => !this.built(p)) : !this.waited) { this.waited = true; return false; }
+    for (const p of this.programs) if (!this.names(p)) { this.programs = null; this.note(0); return false; }
     this.note(0); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
     this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.timers = []; this.gpu = null; this.most = Math.min(CROWD_MOST, gl.getParameter(gl.MAX_TEXTURE_SIZE) * CROWD_W * 0.9); this.jit = 0;
     this.mums = this.texture(gl.RGBA32F, MUMS, 4); this.mumList = new Float32Array(MUMS * 16);
@@ -226,17 +234,27 @@ class Dust {
     k = { tex }; this.kinds.set(key, k); return k;
   }
 
-  draw(f, groups) {
+  // what the light needs to know about one kind: its shape, how far along it is, and how carefully to draw it
+  lamp(f, u, s, skin, look, px, box) {
+    const gl = this.gl; gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, s.a); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY, s.b); gl.uniform1f(u.uLook, this.light.lookOf(skin, look, s)); gl.uniform1i(u.uTaps, f.budget < 50000 ? (px > 60 ? 5 : 1) : px > 200 ? 14 : px > 60 ? 7 : px > 40 ? 3 : 1); gl.uniform1f(u.uGain, 1 + clamp((26 - px) / 24, 0, 0.6)); gl.uniform1f(u.uHalo, clamp((px / f.dpr - 6) / 5, 0, 1)); gl.uniform3fv(u.uGround, f.groundRGB()); gl.uniform3fv(u.uFloor, f.floorRGB()); if (box) gl.uniform1f(u.uBoxOf, box);
+  }
+
+  draw(f, groups, few, look) {
     const gl = this.gl, W = f.cv.width, H = f.cv.height, z = f.cam.z; if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } this.made = 0;
     // points vanish when their middle leaves the view, so the view is made a little larger than the canvas
     const guard = Math.min(520, Math.floor(this.max / 2)); gl.viewport(-guard, -guard, W + guard * 2, H + guard * 2); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); this.drawn = 0;
-    const list = groups.filter(g => { const h = this.herds.get(g.name); return h && h.count && !h.hidden; }).sort((a, b) => a.size - b.size), wave = f.wave; let last = null;
+    const list = groups.filter(g => { const h = this.herds.get(g.name); return h && h.count && !h.hidden; }).sort((a, b) => a.size - b.size), wave = f.wave, solid = this.lit(look); let last = null; gl.bindVertexArray(this.vao);
     for (const g of list) {
       const h = this.herds.get(g.name), size = f.seen(g), fade = 1 - clamp((size - 210) / 90, 0, 1); if (fade <= 0) continue;
-      const k = size * f.dpr >= 9 ? this.kind(g.skin, size * f.dpr > 72) || this.kind(g.skin) || this.kinds.get(g.skin) || this.kinds.get(g.name) : null, tiny = !k && size * f.dpr < 4.2, p = this.programs[k ? 0 : tiny ? 3 : 1], u = p.u, box = k ? 1.7 : tiny ? 1.3 : 1.5;
+      const s = solid && size * f.dpr >= 9 && size * f.dpr * 2.2 < this.max ? this.light.shape(g.skin, size * f.dpr) : null, k = s ? s : size * f.dpr >= 9 ? this.kind(g.skin, size * f.dpr > 72) || this.kind(g.skin) || this.kinds.get(g.skin) || this.kinds.get(g.name) : null, tiny = !k && size * f.dpr < 4.2, p = s ? this.lamps[0] : this.programs[k ? 0 : tiny ? 3 : 1], u = p.u, box = s ? size * f.dpr > 30 ? 2.05 : 1.9 : k ? 1.7 : tiny ? 1.3 : 1.5;
       if (last !== p) { last = p; gl.useProgram(p.P); gl.uniform2f(u.uView, f.w, f.h); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform3f(u.uCam, f.cam.x, f.cam.y, z); gl.uniform2f(u.uGuard, W / (W + guard * 2), H / (H + guard * 2)); gl.uniform1f(u.uDpr, f.dpr); gl.uniform4f(u.uRipple, wave ? wave.r : -999, wave ? wave.w : 1, wave ? wave.white : 0, 0); gl.uniform3fv(u.uGround, f.floorRGB()); }
-      gl.uniform1f(u.uAge, h.owed); gl.uniform2f(u.uShift, h.sx, h.sy); gl.uniform1f(u.uFade, fade); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); if (k) gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); if (!tiny) gl.uniform1f(u.uHalo, k ? 2.6 * clamp((size - 6) / 5, 0, 1) : 0.6 * clamp((box * size * f.dpr - 3.5) / 5, 0, 1)); gl.uniform1f(u.uMark, /~lantern/.test(g.skin) ? 0.3 : /~(?!guard|lv)/.test(g.skin) ? 0.08 : 0);
-      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, h.side[h.now].t); if (k) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, k.tex); } const shown = g.size * z < size * 0.99 && z < f.scale ? Math.ceil(h.count * Math.pow(z / f.scale, 0.76)) : h.count; gl.drawArrays(gl.POINTS, 0, shown); this.drawn += shown; // from further off, fewer of the smallest are needed to look as many
+      gl.uniform1f(u.uAge, h.owed); gl.uniform2f(u.uShift, h.sx, h.sy); gl.uniform1f(u.uFade, fade); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, (s ? 1 : box) * size * f.dpr); if (s) this.lamp(f, u, s, g.skin, look, size * f.dpr, box); if (k && !s) gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); if (!tiny && !s) gl.uniform1f(u.uHalo, k ? 2.6 * clamp((size - 6) / 5, 0, 1) : 0.6 * clamp((box * size * f.dpr - 3.5) / 5, 0, 1)); gl.uniform1f(u.uMark, /~lantern/.test(g.skin) ? 0.3 : /~(?!guard|lv)/.test(g.skin) ? 0.08 : 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, h.side[h.now].t); if (k && !s) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, k.tex); } const shown = g.size * z < size * 0.99 && z < f.scale ? Math.ceil(h.count * Math.pow(z / f.scale, 0.76)) : h.count; gl.drawArrays(gl.POINTS, 0, shown); this.drawn += shown; // from further off, fewer of the smallest are needed to look as many
+    }
+    if (few.length) { // those who can be told apart, on top of the crowd
+      const p = this.lamps[1], u = p.u; gl.useProgram(p.P); gl.bindVertexArray(this.few); gl.bindBuffer(gl.ARRAY_BUFFER, this.ink); gl.viewport(0, 0, W, H); gl.uniform2f(u.uView, W, H);
+      for (const { g, list, s, near } of few) { let d = this.pack || (this.pack = new Float32Array(8 * 256)), n = 0; const size = g.size * z, far = size * 1.2; if (d.length < list.length * 8) d = this.pack = new Float32Array(list.length * 16); for (const b of list) { const sx = (b.x - f.cam.x) * z + f.w / 2, sy = (b.y - f.cam.y) * z + f.h / 2; if (sx < -far || sy < -far || sx > f.w + far || sy > f.h + far) continue; d.set([sx * f.dpr, sy * f.dpr, size * f.dpr * Math.max(0.01, b.s), b.a, Math.floor(b.walk * 2) & 7, b.white > 0 ? 1 : 0, near, 0], n++ * 8); } if (!n) continue; this.lamp(f, u, s, g.skin, look, size * f.dpr, 0); gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, n * 8), gl.STREAM_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+      gl.bindVertexArray(this.vao);
     }
     if (this.timing) { gl.endQuery(this.clock.TIME_ELAPSED_EXT); this.timers.push(this.timing); this.timing = null; }
   }

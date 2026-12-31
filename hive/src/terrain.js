@@ -104,11 +104,12 @@ Object.assign(Field.prototype, {
   },
 
   // ---- the second sheet: everything dug into it, and the border
+  depth() { return Math.round(clamp((this.extra.look || 0) / 6, 0, 1) * 12) / 12; },
   diggings(x, R) {
     const G = this.colour(), floor = this.floor(), fine = this.cam.near > 2.5, all = [...this.colony.rooms.values()].filter(c => c.k >= 0.97); x.save();
-    const deep = this.side ? tint(this.earth(), -0.34) : tint(floor, -0.3); this.colony.draw(x, deep, fine, 1.4, R); x.globalCompositeOperation = 'source-atop'; x.save(); x.translate(0, 3.4); this.colony.draw(x, floor, fine, 1.4, R); x.restore(); // the near wall throws its shadow in
+    const deep = this.side ? tint(this.earth(), -0.34) : tint(floor, -0.3); this.colony.draw(x, deep, fine, 1.4, R); x.globalCompositeOperation = 'source-atop'; const d = this.depth(), n = d ? 2 + Math.round(4 * d) : 1; for (let i = 1; i <= n; i++) { const t = i / n, l = (3.4 + 3.6 * d) * (d ? 0.3 + 0.7 * t : 1); x.save(); x.translate(l * 0.62 * d, l * (1 - 0.2 * d)); this.colony.draw(x, i < n ? mixHex(deep, floor, Math.pow(t, 0.8)) : floor, fine, 1.4, R); x.restore(); } // the near wall throws its shadow in, and slopes a little more as everything turns solid
     for (const [t, seed, big] of [[-0.13, 5, 1.1], [0.1, 9, 0.8]]) { x.fillStyle = tint(floor, t); x.beginPath(); const strew = (X, Y, most, full, n, s) => { if (X + full < R.x || Y + full < R.y || X - full > R.x + R.w || Y - full > R.y + R.h) return; const q = this.crumbs(full, n, s + seed); for (let i = 0; i < n; i++) { if (q[i * 4 + 2] > most) continue; const px = X + q[i * 4], py = Y + q[i * 4 + 1], r = q[i * 4 + 3] * big; x.moveTo(px + r, py); x.arc(px, py, r, 0, TAU); } }; for (const c of all) strew(c.x, c.y, c.r, c.full, Math.round(c.full * 0.9), c.seed * 5); strew(0, 0, NEST, NEST, 90, 2); x.fill(); }
-    x.globalCompositeOperation = 'destination-over'; x.save(); x.translate(0, 2.4); this.colony.draw(x, this.side ? tint(this.earth(), 0.16) : tint(G, 0.24), fine, 1.4, R); x.restore(); x.globalCompositeOperation = 'source-over'; // and the far edge catches the light
+    x.globalCompositeOperation = 'destination-over'; x.save(); x.translate(1.3 * d, 2.4 - 0.2 * d); this.colony.draw(x, this.side ? tint(this.earth(), 0.16) : tint(G, 0.24), fine, 1.4, R); x.restore(); x.globalCompositeOperation = 'source-over'; // and the far edge catches the light
     this.colony.stores(x, PALE, n => (this.groups.get(n) || {}).twins || 0); x.restore(); this.drawGlow(x); this.drawHalls(x); this.border(x, R);
   },
   // White stones, set a pace apart. Each keeps its own bearing from the egg, and moves out when the border does.

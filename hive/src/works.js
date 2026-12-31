@@ -20,7 +20,7 @@ Object.assign(Field.prototype, {
     const { colony } = this, rooms = colony.rooms, busy = (c, s) => this.jobs.find(j => j.c === c && j.s === s);
     this.jobs = this.jobs.filter(J => { const { c, s } = J, over = c.gone || rooms.get(c.key) !== c || (s ? s.k >= 1 || !s.may : c.k >= 1 && (J.t === 'tunnel' || colony.rest(c) < 0.12)); if (over) this.dismiss(J); return !over; });
     // if a great deal has changed at once (another save, say), only the newest rooms are still to be dug
-    const late = [...rooms.values()].filter(c => !c.gone && c.k < 1); if (late.length > 3) for (const c of late.slice(0, -2)) colony.finish(c);
+    const late = [...rooms.values()].filter(c => !c.gone && c.k < 1); if (late.length > 3) { for (const c of late.slice(0, -2)) colony.finish(c); if (!this.side) this.survey(0, true); this.staleLand = this.staleDug = true; }
     const next = []; for (const c of rooms.values()) { if (c.gone) continue; const m = c.of && rooms.get(c.of); if (c.k < 1) { if (!busy(c, null) && (!c.of || (m && m.k >= 1))) next.push([0, c, null, 'tunnel']); } else { if (!busy(c, null) && colony.rest(c) > 0.8) next.push([1 + c.r / c.to, c, null, 'room']); for (const s of c.sides) if (s.may && s.k < 1 && !busy(c, s)) next.push([3 + s.len / 1e3, c, s, 'side']); } }
     next.sort((a, b) => a[0] - b[0]); for (const [, c, s, t] of next) if (this.jobs.length < 4 || (t === 'tunnel' && this.jobs.length < 6)) this.jobs.push({ t, c, s, crew: new Set(), fa: rnd(TAU) });
     for (const J of this.jobs) { const { c, s, crew } = J; for (const b of crew) if (b.dying || b.gone || b.job !== J) crew.delete(b); const host = s || J.t === 'room' ? c : c.of && rooms.get(c.of), g = this.groups.get((host || c).name) || this.groups.get(c.name) || [...this.groups.values()].find(q => !q.odd && q.alive); if (!g) continue; const most = s ? 2 : g.size > 30 ? 3 : 7; if (crew.size < most) { const b = this.lend(g, host, g.size > 30 ? 0 : 1); if (b) this.enlist(b, J); } }
@@ -78,6 +78,23 @@ Object.assign(Field.prototype, {
     const c = this.colony.rooms.get(l.key), eats = b.j > 0.9; if (b.on !== l) { if (l.phase !== 2 || l.since < b.u * 20 + 0.5) return null; b.on = l; b.f = 0; } b.role = 'forage';
     if (l.phase !== 2 && b.f < 1) b.f = 2 - b.f; if (eats && l.phase === 2 && b.f >= 0.95) { b.f = 0.95; const d = l.p.r * (0.5 + 0.6 * b.u) + b.g.size * 0.45, a = b.o + b.ox * 0.7; b.role = 'hunt'; return [l.p.x + Math.cos(a) * d, l.p.y + Math.sin(a) * d, this.gait(b, 1.6), l.p]; }
     b.full = b.f >= 1 && !l.bare; const p = this.track(b, { ax: l.ax, ay: l.ay, qx: l.qx, qy: l.qy, bx: l.bx, by: l.by, ra: c ? c.r : 10, rb: l.p.r, w: 9 }, dt, 1.4); if (b.f >= 2) { b.f -= 2; if (l.phase !== 2) { b.on = null; return null; } } return [...p, this.gait(b, 1.5)];
+  },
+
+  // ---- raiders
+  // A few white ones from another colony. They come in one behind the other, mill about where they stop, go for whoever bites them, and run for it when most have fallen. Says when the last of them has gone.
+  raiders(p, dt) {
+    const S = this.big, up = p.parts.filter(q => q.hp > 0), top = q => this.gait(q, p.st === 'out' ? 2 : 1.25); if (!p.st) { p.st = 'in'; if (!this.side) { let best = null, low = Infinity; for (let i = 0; i < 14; i++) { const c = this.clearing(p.r); let v = Math.hypot(c[0] - p.x, c[1] - p.y); for (let k = 1; k < 14; k++) if (!this.bare(p.x + (c[0] - p.x) * k / 14, p.y + (c[1] - p.y) * k / 14, 10)) v += 60; if (v < low) { low = v; best = c; } } [p.gx, p.gy] = best; } }
+    if (p.st === 'in' && up[0] && Math.hypot(up[0].x - p.gx, up[0].y - p.gy) < S * 0.4) p.st = 'stay'; if (p.st !== 'out' && (p.t > p.life || up.length < p.parts.length * 0.34)) p.st = 'out';
+    const foes = []; for (const b of this.bugs) if (Math.hypot(b.x - p.x, b.y - p.y) < (p.wide || S) + S) foes.push(b); let sx = 0, sy = 0, n = 0;
+    p.parts.forEach((q, i) => {
+      if (q.hp <= 0) { q.s = Math.max(0, q.s - dt * 2.2); return; } let x, y, face; const lead = up[0] === q ? null : up[up.indexOf(q) - 1]; q.wait = (q.wait || 0) - dt;
+      if (p.st === 'out') { const a = Math.atan2(q.y, q.x) + 0.35 * Math.sin(q.o + this.t * 0.7); x = q.x + Math.cos(a) * 90; y = this.side ? q.y : q.y + Math.sin(a) * 90; if (this.side) x = q.x + (Math.sign(q.x) || 1) * 90; }
+      else if (p.st === 'in') { if (!lead) { x = p.gx + (this.side ? 0 : 14 * Math.sin(this.t * 1.3)); y = p.gy; } else { const d = q.g.size * 0.8; x = lead.x - Math.cos(lead.a) * d + Math.sin(q.o + this.t) * 5; y = lead.y - Math.sin(lead.a) * d + Math.cos(q.o * 2 + this.t) * 5; } }
+      else { const foe = foes.length && foes.reduce((a, b) => Math.hypot(b.x - q.x, b.y - q.y) < Math.hypot(a.x - q.x, a.y - q.y) ? b : a); if (foe && Math.hypot(foe.x - q.x, foe.y - q.y) < 46 && q.u < 0.7) { x = foe.x + Math.cos(q.o) * 9; y = foe.y + Math.sin(q.o) * 9; face = foe; } else { if (q.wx === undefined || q.wait < 0) { const a = rnd(TAU), d = S * 1.15 * Math.sqrt(rnd()); q.wx = p.gx + Math.cos(a) * d; q.wy = p.gy + Math.sin(a) * d; q.wait = rnd(1.2, 4); } x = q.wx; y = q.wy; } }
+      this.tread(q, dt, x, y, top(q), face); if (this.side) q.y = this.surface() - q.g.size * 0.3; sx += q.x; sy += q.y; n++;
+    });
+    if (n) { p.x = sx / n; p.y = sy / n; } p.wide = Math.max(S * 0.5, ...p.parts.filter(q => q.s > 0.02).map(q => Math.hypot(q.x - p.x, q.y - p.y))); p.r = clamp(p.wide * 0.7, S * 0.5, S * 1.1);
+    if (!p.parts.some(q => q.s > 0.02 && (q.hp <= 0 || Math.hypot(q.x, q.y) < (this.side ? this.span + 80 : this.edge(Math.atan2(q.y, q.x)) * REACH + 130)))) { if (p.st === 'out' || !n) { p.gone = true; return true; } } return !n;
   },
 
   // ---- and some who are only out for a walk

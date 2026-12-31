@@ -4,6 +4,7 @@
 const nightAt = (d) => { const t = d.getHours() + d.getMinutes() / 60; return t >= 21 || t < 5 ? 1 : t >= 19 ? (t - 19) / 2 : t < 7 ? 1 - (t - 5) / 2 : 0; };
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem('swarm-to-scale:' + k); if (v === null) localStorage.removeItem('swarm-to-scale:' + k); else localStorage.setItem('swarm-to-scale:' + k, v); } catch (e) { } return null; };
 
+const LOOK_NOW = (v => v === null || isNaN(v) || v === '' ? null : clamp(+v, 0, 7))(new URLSearchParams(location.search).get('look'));
 Object.assign(App.prototype, {
   partNames() { return PARTS; },
   // ---- names
@@ -17,6 +18,7 @@ Object.assign(App.prototype, {
   worthText(n) { const w = this.R.worth(n); if (!w || !w.by || this.times(w.by) === '1×') return ''; const p = w.makes, what = p === 'territory' ? 'the territory' : p === 'meat' ? 'the meat' : `as many ${this.plural(p)}`; return `${this.times(w.by)} ${what} a second if you hatch ${this.num(w.many)}.`; },
 
   // ---- what the ground should show
+  // ?look=5 in the address shows the game as it will look later on, without changing anything
   setting() {
     const P = this.R.P, s = P.s, st = this.R.st, now = P.now(), has = k => P.has(k), f = this.field, halls = has('chamber') ? s.rooms.map(r => ({ k: r.k, by: r.by })) : [], nexus = +this.unit('nexus').count() || 0, first = this.owned('drone') ? 'drone' : null; if (nexus && first) halls.push({ k: 'nexus', by: first, n: nexus });
     const log = this.R.land(), next = BURIED[s.dug], from = s.dug ? BURIED[s.dug - 1].at : 0, rv = s.rival, g = s.giant;
@@ -26,9 +28,9 @@ Object.assign(App.prototype, {
       hours: Math.max(0, now - st.founded) / 36e5, world: st.trips,
       night: has('night') ? (this._night != null ? this._night : nightAt(this.g.now)) : 0, ground: has('ground') ? st.trips % 6 : 0, rings: has('rings') ? st.days : 0, dug: has('buried') ? s.dug : 0, buried: has('buried') ? s.dug + (next ? clamp((log - from) / (next.at - from) * 2 - 1, 0, 0.6) : 0) : 0, sleeper: has('sleeper') ? s.shown : 0,
       rival: has('rival') && rv ? { side: rv.side, line: rv.line, skin: `${ARMY[clamp(ARMY.filter(n => this.owned(n)).length - 1, 0, 9)]}~${rv.strain}` } : null, giant: has('giant') && g ? { bug: g.bug, side: g.side, wide: g.wide, will: g.will, part: clamp((now - g.from) / (g.to - g.from), 0, 1) } : null,
-      pale: has('pale') && s.pale && !s.pale.seen ? s.pale : null, halls, guest: has('guest') && s.guest ? GUESTS[s.guest.k].bug : null, strays: has('hidden') ? Object.keys(s.strays) : [], queen: has('matriarch') && s.queen ? { scars: s.queen.scars } : null, season: has('season') ? Math.floor(now / 6048e5) % 4 : null, close: has('close'),
+      pale: has('pale') && s.pale && !s.pale.seen ? s.pale : null, halls, guest: has('guest') && s.guest ? GUESTS[s.guest.k].bug : null, strays: has('hidden') ? Object.keys(s.strays) : [], queen: has('matriarch') && s.queen ? { scars: s.queen.scars } : null, season: has('season') ? Math.floor(now / 6048e5) % 4 : null, close: has('close'), look: LOOK_NOW ?? P.look(),
     };
-    const look = [f.extra.night.toFixed(2), f.extra.ground, f.extra.rings, f.extra.dug, f.extra.buried.toFixed(2), f.extra.sleeper.toFixed(2), f.extra.mounds, halls.map(q => q.k + (q.n || '')).join(), this.kin ? [...this.kin.values()].map(k => k.twins).join() : ''].join('|'); if (look !== this._ground2) { this._ground2 = look; f.staleLand = f.staleDug = true; }
+    const look = [f.depth(), f.extra.night.toFixed(2), f.extra.ground, f.extra.rings, f.extra.dug, f.extra.buried.toFixed(2), f.extra.sleeper.toFixed(2), f.extra.mounds, halls.map(q => q.k + (q.n || '')).join(), this.kin ? [...this.kin.values()].map(k => k.twins).join() : ''].join('|'); if (look !== this._ground2) { this._ground2 = look; f.staleLand = f.staleDug = true; }
     if (has('form') && !f.form && f.dust.ok && this.stage > 1 && !this.replay && now - s.formed > 3 * 3600e3 && f.t > 25) { s.formed = now; f.form = { shape: Math.floor(Math.random() * 5), t: 0, k: 0 }; }
     if (this.hum) this.hum.tune(this.R.far(), g || this.replay ? 1 : 0);
   },

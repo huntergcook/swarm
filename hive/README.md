@@ -49,6 +49,8 @@ Every insect has a place, a heading, a speed and a stride. It turns, walks and s
 
 Every upgrade shows. Creatures change shape as they grow: every kind has seven hand-drawn tiers with eight small steps in each (`growthOf` in `src/bugs.js`). A soldier's tier is the number of times it has been empowered; the others go by level, number and how far the colony has come. Faster creatures walk faster, twins leave pairs of eggs round their chamber, a hatchery is a brood cell, an expansion is a mound on the border, and ancestry and mutations mark the egg.
 
+And over about three months of looking in, the swarm turns from flat paper into something solid: a shadow, an edge, a curve, legs that stand, a polish (`SOLID_AT` in `src/parts.js` says when). Nothing is painted on. A worker carves the shape of each creature out of the same drawing, and the graphics card lights it from the upper left of the screen as it turns. Add `?look=5` to the address to see any stage from 0 to 7 without changing your game.
+
 ## Parts that open one at a time
 
 Everything below opens by itself, never two within five hours, and can be switched off under **Menu, Parts**. The rules are in `src/parts.js`, the pictures in `src/scenery.js`, the pages in `src/sheets.js`. Deleting a part from `PARTS` removes it from the game.
@@ -102,6 +104,8 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/bugs.js` | Every creature, how it changes shape tier by tier, and the marks of each strain |
 | `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |
 | `src/works.js` | Who digs it: digging crews, scouts and trails, strollers, and pushing the border |
+| `src/carve.js` | The second pen: turns each drawing into a shape. Runs in a worker of its own |
+| `src/light.js` | The light: keeps the shapes, and the shader that lights them |
 | `src/dust.js` | The crowd: up to two million bugs, moved and drawn on the graphics card |
 | `src/field.js` | The swarm: who goes where, how they walk, and what they eat |
 | `src/camera.js` | Zooming and looking around |

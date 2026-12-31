@@ -5,10 +5,14 @@
 const HOUR = 3600e3, DAY = 24 * HOUR, GAP = 5 * HOUR; // never two new parts within five hours
 
 // The order they open in. quiet: opens without a word. when: what the swarm needs first.
+// The swarm turns solid over some months (see light.js). Each look needs so many days, of which time away counts one a visit at most,
+// and something the colony has done once, in any world. Between looks it creeps, never faster than one in a day and a half.
+const SOLID_AT = [0, 1.5, 5, 12, 24, 40, 60, 90], SOLID_FOR = [r => r.owned('greaterqueen'), r => r.owned('hivequeen'), r => r.st.trips > 0 || CHAIN.concat(ARMY).some(n => r.owned(n) && r.level(n) >= 30), r => r.st.trips >= 1, r => r.owned('prophet'), r => ['hatchery', 'bat', 'clone', 'swarmwarp', 'rush', 'each', 'freq', 'nexus', 'army', 'meat'].some(k => +(r.g.upgrade('mutate' + k) || { count: () => 0 }).count() > 0), r => r.st.trips >= 5];
 const PARTS = {
   // things that simply are there
   diary: { n: 'Diary', t: 'A few lines about what happened while you were gone.', quiet: 1, when: () => true },
   goal: { n: 'Goals', t: 'Pick something to save for. Automatic hatching leaves what it needs alone, and it is hatched when it is ready.', quiet: 1, when: () => true },
+  solid: { n: 'Light', t: 'Over some months your insects turn from flat paper into something solid. Switch it off and they stay flat.', quiet: 1, when: () => true },
   auto: { n: 'Smarter automation', t: 'Say how much automatic hatching may spend, and how many larvae to keep.', quiet: 1, when: () => true },
   snaps: { n: 'Daily snapshots', t: 'One picture of your swarm a day, played back in a minute.', quiet: 1, when: () => true },
   tree: { n: 'Family tree', t: 'A portrait of every colony you leave.', quiet: 1, when: () => true },
@@ -252,9 +256,16 @@ class Parts {
   }
   grace() { const q = this.s.queen; if (q.traits.length < 9) q.traits.push(this.roll(ROYAL.length)); return ROYAL[q.traits[q.traits.length - 1]]; }
 
+  // ---- turning solid
+  harden(days) {
+    const s = this.s, R = this.R; if (s.solid === undefined) { s.solid = Math.max(0, R.st.days - 1); s.gates = 0; s.look = 0; } s.solid += days; while (s.gates < SOLID_FOR.length && SOLID_FOR[s.gates](R)) s.gates++;
+    let k = 0; while (k < 7 && s.solid >= SOLID_AT[k + 1]) k++; const to = Math.min(s.gates, k + (k < 7 ? (s.solid - SOLID_AT[k]) / (SOLID_AT[k + 1] - SOLID_AT[k]) : 0)); s.look = Math.max(s.look, Math.min(to, s.look + days / 1.5));
+  }
+  look() { return this.has('solid') ? this.s.look || 0 : 0; }
+
   // ---- time going by
   pass() {
-    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; if (!s.arrived) s.arrived = now;
+    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; this.harden(Math.min(1, dt / DAY)); if (!s.arrived) s.arrived = now;
     if (h > 0.5) { this.lean('patient', Math.min(20, h * 1.2)); }
     this.unfold(now); if (this.has('rival')) {
       const v = s.rival; if (v) { v.line = Math.min(100, v.line + this.push() * h); if (v.line >= 100) { s.rival = null; s.beaten++; s.nextRival = now + (1.5 + R.rand() * 2) * DAY; R.change(() => { s.trophies[v.strain] = (s.trophies[v.strain] || 0) + 1; }); if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); const relic = R.rand() < 0.35 ? this.gain() : null; this.tell(v.old ? `${v.name} has given way, again` : `${v.name} has given way`, 'The land is yours', `You learned from their ${STRAINS[v.strain].n.toLowerCase()}s${relic ? `, and took ${RELICS[relic].n.toLowerCase()}` : ''}.`, `${v.name}, the rival colony, gave way after ${Math.max(1, Math.round((now - v.at) / DAY))} days.`); } }
