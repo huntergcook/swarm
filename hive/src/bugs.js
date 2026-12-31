@@ -1,48 +1,216 @@
-// Every creature is one flat silhouette seen from above, facing right, built from a few parts:
-// legs that walk, a body of ellipses, and pale markings. A body is about one unit long.
+// Every creature is one flat silhouette seen from above, facing right, and about one unit long.
+// Black is the animal, white is what is cut into it, like a linocut. Small ones are drawn plainly; the closer
+// you look, the more there is to see. Every few levels a creature grows something new: spurs, plates, spines, a crown.
 
+// levels at which a creature grows into its next shape
+const RANKS = [3, 6, 12, 22, 40], rankOf = level => RANKS.filter(l => level >= l).length;
+const INK = '#17131a', PALE = '#fff', TAU = Math.PI * 2, RAD = Math.PI / 180;
+
+// The pen: a few shapes that everything is built from. px is how many pixels long the animal will be.
+class Pen {
+  constructor(x, ink, pale, walk, px, rank) { this.x = x; this.inkC = ink; this.paleC = pale; this.walk = walk; this.px = px; this.rank = rank; this.ink(); x.lineCap = x.lineJoin = 'round'; }
+  ink() { this.x.fillStyle = this.x.strokeStyle = this.inkC; return this; }
+  pale() { this.x.fillStyle = this.x.strokeStyle = this.paleC; return this; }
+  fine(px) { return this.px >= px; }
+  w(v) { return Math.max(v, 0.8 / this.px); } // a cut is never thinner than a pixel
+  both(f) { f(1); this.x.save(); this.x.scale(1, -1); f(-1); this.x.restore(); }
+  egg(cx, cy, rx, ry = rx, a = 0) { const { x } = this; x.beginPath(); x.ellipse(cx, cy, Math.max(0, rx), Math.max(0, ry), a, 0, TAU); x.fill(); }
+  ring(cx, cy, r, w) { const { x } = this; x.lineWidth = this.w(w); x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.stroke(); }
+  line(w, ...p) { const { x } = this; x.lineWidth = this.w(w); x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.stroke(); }
+  bow(w, ax, ay, cx, cy, bx, by) { const { x } = this; x.lineWidth = this.w(w); x.beginPath(); x.moveTo(ax, ay); x.quadraticCurveTo(cx, cy, bx, by); x.stroke(); }
+  poly(...p) { const { x } = this; x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.closePath(); x.fill(); }
+  // a limb that thins towards its end, along a list of [x, y, width]
+  limb(...q) { const { x } = this; for (let i = 0; i < q.length; i++) { const [ax, ay, aw] = q[i]; x.beginPath(); x.arc(ax, ay, aw / 2, 0, TAU); x.fill(); if (!i) continue; const [bx, by, bw] = q[i - 1], l = Math.hypot(ax - bx, ay - by) || 1, u = -(ay - by) / l / 2, v = (ax - bx) / l / 2; x.beginPath(); x.moveTo(bx + u * bw, by + v * bw); x.lineTo(ax + u * aw, ay + v * aw); x.lineTo(ax - u * aw, ay - v * aw); x.lineTo(bx - u * bw, by - v * bw); x.fill(); } }
+  // a curl that thins to nothing: tentacles, horns, tails
+  whip(ax, ay, cx, cy, bx, by, w, end = 0, n = 9) { const q = []; for (let i = 0; i <= n; i++) { const t = i / n, g = 1 - t; q.push([g * g * ax + 2 * g * t * cx + t * t * bx, g * g * ay + 2 * g * t * cy + t * t * by, w + (end - w) * t]); } this.limb(...q); return q; }
+  thorn(ax, ay, a, len, w) { const c = Math.cos(a), s = Math.sin(a); this.poly(ax - s * w / 2, ay + c * w / 2, ax + c * len, ay + s * len, ax + s * w / 2, ay - c * w / 2); }
+  // the back end of an insect: round at the waist, drawn to a point behind
+  drop(cx, rx, ry, tip = 1.1) { const { x } = this; x.beginPath(); x.moveTo(cx + rx, 0); x.bezierCurveTo(cx + rx, ry * 0.95, cx + rx * 0.15, ry * 1.16, cx - rx * 0.42, ry * 0.78); x.quadraticCurveTo(cx - rx * 0.88, ry * 0.42, cx - rx * tip, 0); x.quadraticCurveTo(cx - rx * 0.88, -ry * 0.42, cx - rx * 0.42, -ry * 0.78); x.bezierCurveTo(cx + rx * 0.15, -ry * 1.16, cx + rx, -ry * 0.95, cx + rx, 0); x.fill(); }
+  // an ant's head: broad at the back, with two lobes, narrowing to the jaws
+  skull(cx, rx, ry) { const { x } = this; x.beginPath(); x.moveTo(cx - rx * 0.72, 0); x.bezierCurveTo(cx - rx * 1.25, ry * 0.7, cx - rx * 0.7, ry * 1.12, cx - rx * 0.05, ry); x.quadraticCurveTo(cx + rx * 0.72, ry * 0.86, cx + rx, ry * 0.36); x.lineTo(cx + rx, -ry * 0.36); x.quadraticCurveTo(cx + rx * 0.72, -ry * 0.86, cx - rx * 0.05, -ry); x.bezierCurveTo(cx - rx * 0.7, -ry * 1.12, cx - rx * 1.25, -ry * 0.7, cx - rx * 0.72, 0); x.fill(); }
+  // white joints across a back: n of them, following its curve
+  plates(cx, rx, ry, n, w = 0.03, from = -0.72, to = 0.56) { this.pale(); for (let i = 0; i < n; i++) { const u = n > 1 ? from + (to - from) * i / (n - 1) : (from + to) / 2, h = ry * Math.sqrt(Math.max(0, 1 - u * u)) * 0.86, X = cx + u * rx; this.bow(w, X - 0.02, -h, X + rx * 0.2, 0, X - 0.02, h); } this.ink(); }
+  // One leg, from hip to foot. The foot stays put on the ground while the body goes past it, then swings forward.
+  leg(hx, hy, deg, reach, side, i, o = {}) {
+    const c = ((this.walk / TAU + ((i + (side > 0 ? 0 : 1)) & 1) * 0.5) % 1 + 1) % 1, A = o.stride ?? 0.13, t = c < 0.55 ? c / 0.55 : (c - 0.55) / 0.45, off = c < 0.55 ? A * (1 - 2 * t) : A * (2 * t * t * (3 - 2 * t) - 1), a = deg * RAD, long = reach * (c < 0.55 ? 1 : 1 + 0.07 * Math.sin(t * Math.PI));
+    const fx = hx + Math.cos(a) * long + off, fy = hy + Math.sin(a) * long, b = (90 + (deg - 90) * (o.bend ?? 0.3)) * RAD, kx = hx + Math.cos(b) * reach * 0.5 + off * 0.3, ky = hy + Math.sin(b) * reach * 0.5, w = o.w ?? 0.055, ax = kx + (fx - kx) * 0.66, ay = ky + (fy - ky) * 0.74;
+    if (this.px < 20) { this.x.lineWidth = Math.max(0.04, w * 0.8); this.x.beginPath(); this.x.moveTo(hx, hy); this.x.lineTo(kx, ky); this.x.lineTo(fx, fy); this.x.stroke(); return [kx, ky, fx, fy]; }
+    this.limb([hx, hy, w * 0.85], [(hx + kx) / 2, (hy + ky) / 2, w * 1.15], [kx, ky, w * 0.8]); this.limb([kx, ky, w * 0.78], [ax, ay, w * 0.42]); this.limb([ax, ay, w * 0.42], [fx, fy, w * 0.26]);
+    if (this.px >= 40) { const g = Math.atan2(fy - ay, fx - ax); for (const s of [0.7, -0.7]) this.line(0.012, fx, fy, fx + Math.cos(g + s) * 0.03, fy + Math.sin(g + s) * 0.03); }
+    if ((this.rank >= 1 || o.spurs) && this.px >= 30) { const g = Math.atan2(ay - ky, ax - kx), n = 1 + Math.min(3, this.rank); for (let k = 1; k <= n; k++) { const u = k / (n + 1); this.thorn(kx + (ax - kx) * u, ky + (ay - ky) * u, g - (deg > 88 ? -1 : 1) * 0.9, 0.05, 0.022); } }
+    if (o.socks) { this.pale(); this.limb([kx, ky, w * 0.7], [kx + (ax - kx) * 0.22, ky + (ay - ky) * 0.22, w * 0.6]); this.ink(); }
+    return [kx, ky, fx, fy];
+  }
+  legs(list, o) { this.both(s => list.forEach(([hx, hy, deg, reach], i) => this.leg(hx, hy, deg, reach, s, i, o))); }
+  // elbowed, always feeling about
+  feelers(hx, hy, len, o = {}) { this.both(s => { const q = Math.sin(this.walk + s) * 0.05, ex = hx + len * 0.42, ey = hy + len * (o.wide ?? 0.42), tx = ex + len * 0.56, ty = ey + len * (0.02 + q * 2) - (o.curl ?? 0) * len; this.limb([hx, hy, 0.032], [ex, ey, 0.024]); const p = this.whip(ex, ey, ex + len * 0.3, ey + len * 0.12, tx, ty, 0.024, o.club ? 0.03 : 0.012, 5); if (o.club) this.egg(tx, ty, 0.032, 0.02, q); if ((o.plume || this.rank >= 4) && this.fine(34)) for (let i = 1; i < 6; i++) { const [a, b] = p[i]; this.line(0.01, a, b, a + 0.03, b + 0.045); this.line(0.01, a, b, a + 0.035, b - 0.035); } }); }
+  jaws(hx, hy, len, o = {}) { const g = Math.sin(this.walk * 2) * 0.012, L = len * (1 + 0.07 * this.rank); this.both(() => { const { x } = this; x.beginPath(); x.moveTo(hx - 0.03, hy * 1.1); x.quadraticCurveTo(hx + L * 0.75, hy * 1.25 + g, hx + L, 0.012 + g); x.quadraticCurveTo(hx + L * 0.62, hy * 0.62 + g, hx - 0.01, hy * 0.25); x.fill(); if ((o.teeth || this.rank >= 2) && this.fine(36)) for (let i = 0; i < 3; i++) { const u = 0.42 + i * 0.2; this.thorn(hx + L * u, hy * (0.86 - u * 0.44) + g, -1.9, 0.034, 0.03); } }); }
+  // a wing lies back over the body; the veins show when you are near
+  wing(hx, hy, len, w, deg, beat = 0.05) { const { x } = this, a = (deg + Math.sin(this.walk * 2) * beat * 57) * RAD; x.save(); x.translate(hx, hy); x.rotate(a); const was = x.globalAlpha; x.globalAlpha = was * 0.6; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(len * 0.3, -w * 0.9, len * 0.85, -w * 1.25, len, -w * 0.1); x.bezierCurveTo(len * 0.98, w * 0.8, len * 0.45, w, 0, 0); x.fill(); x.globalAlpha = was; if (this.fine(26)) { this.pale(); const v = this.w(0.012); x.globalAlpha = was * 0.85; for (const [u, k] of [[0.94, -0.42], [0.9, 0.12], [0.7, 0.52]]) this.bow(v, len * 0.06, 0, len * u * 0.5, w * k * 1.1, len * u, w * k * 0.8); if (this.fine(60)) for (const u of [0.42, 0.6, 0.78]) this.line(v, len * u, -w * 0.5 * (1.1 - Math.abs(u - 0.6)), len * (u + 0.04), w * 0.2); x.globalAlpha = was; this.ink(); } x.restore(); }
+  eye(ex, ey, r) { this.pale(); this.both(() => this.egg(ex, ey, r * 1.22, r * 0.8, 0.6)); if (this.fine(60)) { this.ink(); this.both(() => { this.bow(r * 0.13, ex - r * 0.75, ey + r * 0.1, ex + r * 0.1, ey - r * 0.1, ex + r * 0.75, ey + r * 0.55); this.bow(r * 0.13, ex - r * 0.1, ey - r * 0.7, ex + r * 0.2, ey, ex - r * 0.1, ey + r * 0.75); }); } this.ink(); }
+  // the eye of something old. It looks about.
+  orb(cx, cy, r, o = {}) {
+    const { x, walk } = this, big = r * this.px, look = o.look ?? 1, dx = r * 0.17 * Math.cos(walk + cx * 9) * look + r * 0.1, dy = r * 0.12 * Math.sin(walk + cy * 7) * look; this.ink(); this.egg(cx, cy, r * 1.14); this.pale(); this.egg(cx, cy, r); this.ink(); this.egg(cx + dx, cy + dy, r * 0.64);
+    if (big > 9) { this.pale(); const n = big > 26 ? 20 : 12; for (let i = 0; i < n; i++) { const a = i / n * TAU, k = i % 2 ? 0.44 : 0.38; this.line(r * 0.03, cx + dx + Math.cos(a) * r * k, cy + dy + Math.sin(a) * r * k, cx + dx + Math.cos(a) * r * 0.56, cy + dy + Math.sin(a) * r * 0.56); } this.ink(); } this.pale();
+    if (o.slit) { const { x } = this, l = r * 0.36, w = r * 0.13; x.beginPath(); x.moveTo(cx + dx - l, cy + dy); x.quadraticCurveTo(cx + dx, cy + dy + w * 2, cx + dx + l, cy + dy); x.quadraticCurveTo(cx + dx, cy + dy - w * 2, cx + dx - l, cy + dy); x.fill(); } else this.egg(cx + dx + r * 0.2, cy + dy - r * 0.22, r * 0.13); this.ink();
+  }
+  // arms all the way round; they branch, or carry suckers, as things get older
+  arms(n, from, len, o = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + (o.turn ?? 0.5)) / n * TAU, sway = Math.sin(this.walk + i * 2.1) * (o.sway ?? 0.2), L = len * (o.even ? 1 : 0.84 + 0.16 * Math.sin(i * 5.3)) * (o.alt && i % 2 ? o.alt : 1), m = from + L * 0.55, e = from + L, w = o.w ?? 0.06, bx = Math.cos(a + sway) * e, by = Math.sin(a + sway) * e, q = this.whip(Math.cos(a) * from * 0.8, Math.sin(a) * from * 0.8, Math.cos(a - sway) * m, Math.sin(a - sway) * m, bx, by, w, o.tip ? w * 0.45 : 0.012, 8);
+      if (o.tip) this.egg(bx, by, o.tip); if (o.fork) for (const s of [0.5, -0.5]) { const [fx, fy, fw] = q[5], g = a + sway + s; this.whip(fx, fy, fx + Math.cos(g) * L * 0.2, fy + Math.sin(g) * L * 0.2, fx + Math.cos(g + s * 0.5) * L * 0.38, fy + Math.sin(g + s * 0.5) * L * 0.38, fw, 0.01, 4); }
+      if (o.suckers && this.fine(56)) { this.pale(); for (let k = 2; k < 7; k++) { const [sx, sy, sw] = q[k]; this.egg(sx, sy, sw * 0.24); } this.ink(); }
+    }
+  }
+  // the folds of a brain, in two halves
+  folds(cx, cy, rx, ry, n = 4, w = 0.026) {
+    const { x } = this, N = this.fine(60) ? 60 : 34; this.pale(); this.line(w, cx - rx * 0.98, 0, cx + rx * 0.9, 0);
+    this.both(s => { for (let i = 1; i < n; i++) { const k = i / n + 0.06, waves = 2.5 + i * 1.5, amp = 0.2 / n; x.lineWidth = this.w(w); x.beginPath(); for (let j = 0; j <= N; j++) { const a = 0.16 + (Math.PI - 0.32) * j / N, r = k + amp * Math.sin(a * waves * 2 + i * 2.3 + s); x.lineTo(cx + Math.cos(a) * rx * r, Math.max(0.035, Math.sin(a) * ry * r)); } x.stroke(); } }); this.ink();
+  }
+  hex(cx, cy, r, w) { const { x } = this; x.beginPath(); for (let i = 0; i <= 6; i++) x.lineTo(cx + Math.cos(i * 1.0472 + 0.5236) * r, cy + Math.sin(i * 1.0472 + 0.5236) * r); if (w) { x.lineWidth = this.w(w); x.stroke(); } else x.fill(); }
+  // cells across a back, as many as fit inside it
+  comb(cx, rx, ry, r, f) { const dx = r * 1.95, dy = r * 1.7; let k = 0; for (let j = -6; j <= 6; j++) for (let i = -8; i <= 8; i++) { const u = i * dx + (j & 1 ? dx / 2 : 0), v = j * dy; if (Math.pow((Math.abs(u) + r * 0.8) / rx, 2) + Math.pow((Math.abs(v) + r * 0.8) / ry, 2) < 1) f(cx + u, v, k++, i, j); } }
+}
+
+// body: [middle, half length, half width] of each part from the back to the head, which is also where marks go.
+// big: the eyes of things that are mostly eye. art draws everything else.
+const six = (x0, spread, reach) => [[x0 - spread, 0.04, 142, reach * 1.12], [x0, 0.05, 100, reach * 0.92], [x0 + spread, 0.04, 46, reach]];
+const eight = (x0, spread, reach) => [[x0 - spread, 0.05, 148, reach * 1.12], [x0 - spread * 0.33, 0.06, 112, reach], [x0 + spread * 0.33, 0.06, 72, reach * 0.96], [x0 + spread, 0.05, 36, reach * 1.05]];
 const BUGS = {
-  // the food chain
-  drone: { body: [[-0.24, 0.2, 0.13], [0.03, 0.1, 0.08], [0.24, 0.13, 0.12]], legs: [3, -0.06, 0.12, 0.3], jaw: 0.12, feel: 0.2, eyes: [[0.27, 0.06, 0.035]] },
-  queen: { body: [[-0.24, 0.3, 0.19], [0.1, 0.11, 0.1], [0.3, 0.13, 0.13]], legs: [3, 0, 0.2, 0.34], jaw: 0.1, feel: 0.24, eyes: [[0.33, 0.065, 0.036]], bands: [[-0.36, 0.15], [-0.24, 0.17], [-0.12, 0.15]] },
-  nest: { body: [[0, 0.42, 0.36]], legs: [5, -0.3, 0.28, 0.24], eyes: [[0.3, 0.09, 0.045]], holes: [[-0.2, 0, 0.085], [0.02, 0.17, 0.065], [0.02, -0.17, 0.065], [-0.17, 0.2, 0.04], [-0.17, -0.2, 0.04]] },
-  greaterqueen: { body: [[-0.28, 0.32, 0.24], [0.08, 0.12, 0.13], [0.3, 0.15, 0.15]], legs: [4, -0.06, 0.22, 0.38], jaw: 0.16, feel: 0.3, eyes: [[0.34, 0.075, 0.042]], bands: [[-0.48, 0.14], [-0.37, 0.2], [-0.26, 0.21], [-0.15, 0.18]], horns: [[0.36, 0.13, 0.13]] },
-  hive: { body: [[-0.26, 0.2, 0.24], [-0.06, 0.24, 0.32], [0.16, 0.22, 0.27], [0.33, 0.13, 0.16]], legs: [6, -0.34, 0.26, 0.26], eyes: [[0.38, 0.07, 0.04]], bands: [[-0.26, 0.2], [-0.12, 0.26], [0.04, 0.27], [0.19, 0.22]] },
-  hivequeen: { body: [[-0.3, 0.34, 0.26], [0.1, 0.13, 0.15], [0.32, 0.15, 0.16]], legs: [4, 0, 0.22, 0.4], jaw: 0.18, feel: 0.34, wings: [[0.06, 0.62, 0.15, 2.5]], eyes: [[0.36, 0.085, 0.045]], holes: [[-0.48, 0, 0.045], [-0.36, 0.09, 0.045], [-0.36, -0.09, 0.045], [-0.22, 0, 0.06], [-0.2, 0.14, 0.035], [-0.2, -0.14, 0.035]], horns: [[0.4, 0.12, 0.16]] },
-  empress: { body: [[-0.32, 0.33, 0.3], [0.06, 0.15, 0.19], [0.3, 0.19, 0.22]], legs: [5, -0.1, 0.22, 0.42], jaw: 0.22, eyes: [[0.36, 0.1, 0.045], [0.26, 0.15, 0.028]], bands: [[-0.52, 0.17], [-0.4, 0.25], [-0.28, 0.27], [-0.16, 0.24]], horns: [[0.36, 0.17, 0.24], [0.22, 0.21, 0.17], [0.46, 0.08, 0.17]] },
-  prophet: { body: [[-0.3, 0.17, 0.11], [0.12, 0.34, 0.32]], legs: [4, -0.36, -0.12, 0.34], arms: [5, 0.38, 0.26], eyes: [[0.36, 0.1, 0.045]], folds: [0.1, 0, 0.2] },
-  goddess: { body: [[0, 0.2, 0.2]], arms: [9, 0.16, 0.42], big: [[0.03, 0, 0.1]] },
-  pantheon: { body: [[-0.2, 0.17, 0.17], [0.12, 0.17, 0.17]], extra: [[-0.02, 0.21, 0.15], [-0.02, -0.21, 0.15]], arms: [11, 0.3, 0.26], eyes: [], holes: [[-0.2, 0, 0.06], [0.13, 0, 0.08], [-0.02, 0.21, 0.055], [-0.02, -0.21, 0.055]] },
-  pantheon2: { body: [[0, 0.36, 0.36]], arms: [12, 0.33, 0.2], web: [6, 0.27] },
-  pantheon3: { body: [[-0.03, 0.4, 0.33]], arms: [7, 0.34, 0.2], folds: [-0.05, 0, 0.24], eyes: [[0.27, 0.08, 0.05]] },
-  pantheon4: { body: [[-0.03, 0.42, 0.37]], arms: [10, 0.36, 0.24], folds: [-0.08, 0, 0.27], eyes: [[0.27, 0.08, 0.05], [0.18, 0.2, 0.035]] },
-  pantheon5: { body: [[-0.03, 0.44, 0.41]], arms: [14, 0.38, 0.24], folds: [-0.1, 0, 0.3], eyes: [[0.29, 0.07, 0.05], [0.22, 0.18, 0.04], [0.1, 0.28, 0.03]] },
-  overmind: { body: [[0, 0.36, 0.36]], arms: [8, 0.32, 0.3], big: [[0.08, 0, 0.2]] },
-  overmind2: { body: [[0, 0.38, 0.38]], arms: [10, 0.34, 0.3], big: [[0.1, 0.15, 0.13], [0.1, -0.15, 0.13]] },
-  overmind3: { body: [[0, 0.4, 0.4]], arms: [12, 0.36, 0.28], big: [[0.18, 0, 0.13], [-0.1, 0.18, 0.12], [-0.1, -0.18, 0.12]] },
-  overmind4: { body: [[0, 0.42, 0.42]], arms: [14, 0.38, 0.28], big: [[0.09, 0, 0.17], [-0.2, 0.2, 0.07], [-0.2, -0.2, 0.07], [0.12, 0.28, 0.06], [0.12, -0.28, 0.06]] },
-  overmind5: { body: [[0, 0.44, 0.44]], arms: [18, 0.4, 0.26], big: [[0, 0, 0.14], [0.27, 0, 0.09], [0.08, 0.26, 0.09], [0.08, -0.26, 0.09], [-0.22, 0.16, 0.09], [-0.22, -0.16, 0.09]] },
-  overmind6: { body: [[0, 0.46, 0.46]], arms: [24, 0.42, 0.26], big: [[0.05, 0, 0.27]], crown: [16, 0.38, 0.022] },
-  // the army
-  swarmling: { body: [[-0.2, 0.18, 0.1], [0.12, 0.2, 0.12]], legs: [3, -0.1, 0.12, 0.28], jaw: 0.2, eyes: [[0.2, 0.055, 0.032]] },
-  stinger: { body: [[-0.12, 0.2, 0.14], [0.16, 0.16, 0.13]], legs: [4, -0.12, 0.2, 0.32], tail: [0.42, 0.1], claws: [0.3, 0.13], eyes: [[0.22, 0.05, 0.03]] },
-  spider: { body: [[-0.22, 0.22, 0.19], [0.12, 0.13, 0.12]], legs: [4, 0, 0.2, 0.52], eyes: [[0.19, 0.04, 0.026], [0.15, 0.085, 0.018]], holes: [[-0.24, 0, 0.05]] },
-  mosquito: { body: [[-0.2, 0.24, 0.06], [0.08, 0.11, 0.09], [0.24, 0.07, 0.07]], legs: [3, 0, 0.14, 0.48], wings: [[0.06, 0.46, 0.09, 2.3]], spear: 0.32, eyes: [[0.26, 0.045, 0.026]] },
-  locust: { body: [[-0.16, 0.32, 0.1], [0.2, 0.12, 0.12]], legs: [2, 0.1, 0.24, 0.26], kick: 0.44, feel: 0.16, wings: [[0.06, 0.5, 0.06, 2.85]], eyes: [[0.24, 0.085, 0.034]] },
-  roach: { body: [[-0.06, 0.38, 0.22], [0.28, 0.11, 0.14]], legs: [3, -0.16, 0.18, 0.32], feel: 0.46, eyes: [[0.33, 0.07, 0.028]], seam: [-0.42, 0.18] },
-  giantspider: { body: [[-0.26, 0.28, 0.26], [0.13, 0.16, 0.15]], legs: [4, 0, 0.22, 0.6], jaw: 0.14, eyes: [[0.22, 0.05, 0.03], [0.17, 0.1, 0.022]], bands: [[-0.36, 0.17], [-0.22, 0.2]] },
-  centipede: { body: [[-0.52, 0.09, 0.07], [-0.38, 0.1, 0.09], [-0.24, 0.1, 0.1], [-0.1, 0.1, 0.105], [0.04, 0.1, 0.105], [0.18, 0.1, 0.1], [0.33, 0.12, 0.12]], legs: [8, -0.5, 0.24, 0.2], jaw: 0.16, feel: 0.22, eyes: [[0.37, 0.055, 0.03]] },
-  wasp: { body: [[-0.3, 0.24, 0.13], [0.06, 0.13, 0.12], [0.26, 0.09, 0.11]], legs: [3, 0, 0.14, 0.3], wings: [[0.08, 0.5, 0.1, 2.45], [0.02, 0.36, 0.08, 2.75]], spear2: 0.14, feel: 0.16, eyes: [[0.29, 0.07, 0.032]], bands: [[-0.42, 0.09], [-0.32, 0.12], [-0.21, 0.12]] },
-  devourer: { body: [[-0.22, 0.28, 0.23], [0.16, 0.26, 0.27]], legs: [4, -0.3, 0.1, 0.34], maw: 0.2, eyes: [[0.12, 0.17, 0.035]] },
-  goon: { body: [[-0.2, 0.26, 0.25], [0.14, 0.24, 0.3], [0.36, 0.1, 0.12]], legs: [3, -0.28, 0.02, 0.34], claws: [0.34, 0.2], eyes: [[0.38, 0.06, 0.032]], bands: [[-0.26, 0.19], [-0.12, 0.2]] },
-  // energy
-  nightbug: { body: [[-0.16, 0.26, 0.2], [0.16, 0.12, 0.13]], legs: [3, -0.12, 0.12, 0.26], feel: 0.16, eyes: [[0.2, 0.06, 0.03]], holes: [[-0.26, 0, 0.09]] },
-  moth: { body: [[-0.14, 0.24, 0.07], [0.12, 0.09, 0.08]], wings: [[0.06, 0.52, 0.2, 2.0], [-0.02, 0.38, 0.16, 2.6]], feel: 0.2, eyes: [[0.15, 0.045, 0.026]] },
-  bat: { body: [[-0.06, 0.2, 0.11], [0.16, 0.1, 0.1]], wings: [[0.06, 0.56, 0.2, 1.85]], horns: [[0.2, 0.07, 0.1]], eyes: [[0.19, 0.045, 0.026]] },
+  // ---- the food chain
+  drone: { body: [[-0.27, 0.2, 0.135], [0.04, 0.12, 0.075], [0.28, 0.115, 0.115]], art: (p, b) => {
+    p.legs(six(0.04, 0.09, 0.37)); p.feelers(0.36, 0.05, 0.26, { club: 1 }); p.jaws(0.37, 0.075, 0.1);
+    p.egg(-0.085, 0, 0.036, 0.05); p.egg(0, 0, 0.09, 0.06); p.egg(0.1, 0, 0.075, 0.078); p.drop(...b.body[0]); p.skull(...b.body[2]);
+    p.plates(...b.body[0], p.fine(30) ? 3 : 2, 0.026); if (p.fine(44)) { p.pale(); p.bow(0.014, 0.045, -0.05, 0.065, 0, 0.045, 0.05); p.ink(); }
+  }, eyes: [[0.3, 0.075, 0.03]] },
+  queen: { body: [[-0.27, 0.31, 0.205], [0.12, 0.13, 0.115], [0.35, 0.115, 0.125]], art: (p, b) => {
+    p.legs(six(0.11, 0.1, 0.4), { w: 0.062 }); p.feelers(0.43, 0.06, 0.26, { club: 1 }); p.jaws(0.44, 0.08, 0.11);
+    p.egg(0.02, 0, 0.045, 0.06); p.drop(...b.body[0], 1.14); p.egg(...at(b.body[1])); p.skull(...b.body[2]); p.plates(...b.body[0], 4, 0.036);
+    p.pale(); p.both(() => p.whip(0.13, 0.05, 0.05, 0.075, 0.03, 0.115, 0.034, 0.008, 4)); if (p.fine(40)) { p.bow(0.014, 0.19, -0.075, 0.225, 0, 0.19, 0.075); for (let i = 0; i < 3; i++) p.egg(0.345 + (i ? 0.02 : 0.05), (i - 1) * 0.022 * (i ? 1 : 0), 0.009); } p.ink();
+  }, eyes: [[0.37, 0.085, 0.032]] },
+  nest: { body: [[0, 0.42, 0.36]], art: (p) => { // a mound that got up and walked, with everyone still inside
+    const { x } = p; p.legs([[-0.28, 0.2, 140, 0.33], [-0.12, 0.27, 112, 0.28], [0.05, 0.28, 88, 0.27], [0.2, 0.22, 60, 0.29], [0.3, 0.14, 34, 0.29]], { w: 0.07 }); p.jaws(0.38, 0.1, 0.13);
+    x.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, r = 1 + 0.045 * Math.sin(a * 9 + 1) + 0.03 * Math.sin(a * 14); x.lineTo(Math.cos(a) * 0.42 * r, Math.sin(a) * 0.35 * r); } x.fill();
+    const holes = [[-0.05, 0.02, 0.1], [-0.2, 0.15, 0.068], [0.09, 0.19, 0.058], [-0.26, -0.03, 0.06], [-0.16, -0.19, 0.074], [0.05, -0.18, 0.05], [0.17, -0.03, 0.05], [-0.34, 0.09, 0.03], [0.2, 0.12, 0.03]]; p.pale(); for (const [a, b, r] of holes) p.egg(a, b, r * 1.05, r * 0.92, a * 9);
+    if (p.fine(44)) { p.ink(); for (const [i, k] of [[0, 0.6], [1, 2.6], [4, 4.4]]) { const [a, b, r] = holes[i], g = k + 0.3 * Math.sin(p.walk + k), c = Math.cos(g), s = Math.sin(g), q = r * (0.12 + 0.2 * Math.sin(p.walk + k)); p.egg(a + c * (q - r * 0.5), b + s * (q - r * 0.5), r * 0.36, r * 0.24, g); p.egg(a + c * q, b + s * q, r * 0.17); p.egg(a + c * (q + r * 0.36), b + s * (q + r * 0.36), r * 0.22, r * 0.2, g); for (const h of [0.9, -0.9]) { p.line(0.01, a + c * q, b + s * q, a + c * q + Math.cos(g + h + 0.5) * r * 0.6, b + s * q + Math.sin(g + h + 0.5) * r * 0.6); p.line(0.01, a + c * (q + r * 0.4), b + s * (q + r * 0.4), a + c * (q + r * 0.4) + Math.cos(g + h * 0.6) * r * 0.4, b + s * (q + r * 0.4) + Math.sin(g + h * 0.6) * r * 0.4); } } p.pale(); for (let i = 0; i < 18; i++) { const a = i * 2.4, r = 0.2 + 0.13 * ((i * 0.618) % 1); if (!holes.some(h => Math.hypot(h[0] - Math.cos(a) * r * 1.1, h[1] - Math.sin(a) * r) < h[2] + 0.02)) p.egg(Math.cos(a) * r * 1.1, Math.sin(a) * r, 0.009); } } p.ink();
+  }, eyes: [[0.3, 0.1, 0.042]] },
+  greaterqueen: { body: [[-0.3, 0.36, 0.25], [0.12, 0.14, 0.145], [0.36, 0.13, 0.15]], art: (p, b) => {
+    p.legs(eight(0.1, 0.12, 0.42), { w: 0.066 }); p.feelers(0.43, 0.09, 0.3, { club: 1 }); p.jaws(0.46, 0.1, 0.17, { teeth: 1 }); p.both(() => p.whip(0.36, 0.12, 0.42, 0.27, 0.58, 0.25, 0.085, 0.006));
+    p.egg(0.02, 0, 0.05, 0.07); p.drop(-0.3, 0.36, 0.25, 1.12); p.egg(0.12, 0, 0.14, 0.145); p.skull(...b.body[2]);
+    p.pale(); for (let i = 0; i < 5; i++) { const u = -0.56 + i * 0.115, h = 0.245 * Math.sqrt(1 - Math.pow((u + 0.3) / 0.39, 2)), { x } = p; x.beginPath(); x.moveTo(u, -h * 0.94); x.quadraticCurveTo(u + 0.12, 0, u, h * 0.94); x.quadraticCurveTo(u + 0.055, 0, u, -h * 0.94); x.fill(); }
+    p.both(() => p.whip(0.17, 0.05, 0.08, 0.075, 0.03, 0.135, 0.036, 0.008, 4)); if (p.fine(40)) p.bow(0.016, 0.21, -0.09, 0.25, 0, 0.21, 0.09); p.ink();
+  }, eyes: [[0.38, 0.1, 0.036]] },
+  hive: { body: [[-0.04, 0.42, 0.33], [0.36, 0.13, 0.17]], art: (p) => { // an armoured back that turned into comb
+    const { x } = p; p.legs([[-0.3, 0.16, 146, 0.38], [-0.18, 0.22, 122, 0.34], [-0.04, 0.24, 98, 0.32], [0.1, 0.22, 76, 0.32], [0.22, 0.16, 48, 0.34]], { w: 0.07 }); p.feelers(0.44, 0.08, 0.22, { club: 1 }); p.jaws(0.46, 0.1, 0.12);
+    x.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * TAU, r = 1 + 0.05 * Math.pow(Math.abs(Math.sin(a * 6)), 0.6); x.lineTo(-0.04 + Math.cos(a) * 0.4 * r, Math.sin(a) * 0.315 * r); } x.fill(); p.egg(0.36, 0, 0.13, 0.165);
+    const r = p.fine(26) ? 0.052 : 0.075; p.pale(); p.comb(-0.05, 0.37, 0.29, r, (a, b, k, i, j) => { const kind = (i * 7 + j * 11 + 90) % 5; if (kind === 0) return p.hex(a, b, r * 0.86, 0.013); p.hex(a, b, r * (kind === 3 ? 0.62 : 0.84)); if (kind === 1 && p.fine(44)) { p.ink(); p.egg(a, b, r * 0.4, r * 0.28, k); p.pale(); } }); p.ink();
+  }, eyes: [[0.39, 0.09, 0.036]] },
+  hivequeen: { body: [[-0.32, 0.34, 0.2], [0.11, 0.15, 0.15], [0.36, 0.115, 0.15]], art: (p, b) => {
+    p.legs(six(0.1, 0.11, 0.44), { w: 0.062 }); p.both(() => { p.wing(0.04, 0.09, 0.66, 0.13, 149); p.wing(0.12, 0.11, 0.62, 0.17, 126); }); p.feelers(0.43, 0.07, 0.3, { club: 1 }); p.jaws(0.45, 0.09, 0.13);
+    p.thorn(-0.66, 0, Math.PI, 0.13, 0.045); p.egg(0.01, 0, 0.045, 0.06); p.drop(-0.32, 0.34, 0.2, 1.12); p.egg(0.11, 0, 0.15, 0.15); p.skull(...b.body[2]); for (const k of [0, 1, -1]) p.whip(0.33 - Math.abs(k) * 0.02, k * 0.09, 0.36, k * 0.17, 0.5 - Math.abs(k) * 0.03, k * 0.25, 0.05, 0.006, 5);
+    const r = p.fine(26) ? 0.043 : 0.062; p.pale(); p.comb(-0.32, 0.31, 0.175, r, (a, c, k, i, j) => { (i * 3 + j * 5 + 60) % 4 ? p.hex(a, c, r * 0.8) : p.hex(a, c, r * 0.8, 0.012); }); if (p.fine(40)) { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; p.line(0.011, 0.11 + Math.cos(a) * 0.085, Math.sin(a) * 0.085, 0.11 + Math.cos(a) * 0.125, Math.sin(a) * 0.125); } } p.egg(0.11, 0, 0.034, 0.05); p.ink();
+  }, eyes: [[0.38, 0.105, 0.038]] },
+  empress: { body: [[-0.24, 0.39, 0.33], [0.2, 0.14, 0.27], [0.4, 0.1, 0.14]], art: (p) => { // a stag beetle in full regalia
+    const { x } = p; p.legs([[-0.16, 0.2, 144, 0.46], [-0.02, 0.22, 116, 0.42], [0.12, 0.22, 88, 0.36], [0.24, 0.18, 52, 0.38]], { w: 0.078, spurs: 1 }); p.feelers(0.46, 0.06, 0.2, { club: 1, wide: 0.7 });
+    p.both(() => { p.whip(0.42, 0.075, 0.58, 0.3, 0.84, 0.13, 0.1, 0.01, 12); p.whip(0.58, 0.18, 0.62, 0.1, 0.7, 0.075, 0.05, 0.006, 5); p.whip(0.68, 0.19, 0.76, 0.25, 0.8, 0.26, 0.045, 0.006, 5); p.whip(0.22, 0.24, 0.3, 0.36, 0.44, 0.37, 0.08, 0.008, 6); });
+    p.drop(-0.24, 0.4, 0.33, 1.05); p.egg(0.2, 0, 0.145, 0.275); p.egg(0.4, 0, 0.1, 0.14); p.pale(); p.line(0.02, -0.63, 0, 0.05, 0);
+    p.both(() => { x.lineWidth = p.w(0.02); for (const k of [0.8, 0.52]) { x.beginPath(); x.moveTo(0.05, 0.31 * k); x.bezierCurveTo(-0.16, 0.36 * k, -0.44, 0.31 * k, -0.57, 0.07 * k); x.stroke(); } p.egg(-0.2, 0.115, 0.062, 0.05); p.whip(0.1, 0.05, 0.16, 0.16, 0.27, 0.2, 0.036, 0.008, 5); if (p.fine(34)) { p.egg(-0.38, 0.075, 0.03, 0.024); p.egg(-0.04, 0.1, 0.022); for (let i = 0; i < 6; i++) p.egg(-0.46 + i * 0.09, 0.285 * Math.sqrt(1 - Math.pow((i * 0.09 - 0.22) / 0.42, 2)), 0.011); } }); p.ink(); if (p.fine(24)) p.both(() => p.egg(-0.19, 0.115, 0.028)); p.pale(); p.egg(0.2, 0, 0.02, 0.04); p.ink();
+  }, eyes: [[0.42, 0.095, 0.034]] },
+  prophet: { body: [[-0.26, 0.17, 0.13], [0.12, 0.33, 0.3]], art: (p) => { // all brain in front, and what is left of the insect trailing behind
+    const { x } = p; for (const [k, l] of [[0, 0.5], [0.5, 0.46], [-0.5, 0.46], [1, 0.36], [-1, 0.36]]) { const s = Math.sin(p.walk + k * 4) * 0.07; const q = p.whip(-0.3, k * 0.09, -0.42 - l * 0.3, k * 0.24 + s, -0.32 - l, k * 0.2 - s, 0.075, 0.008); if (p.fine(40)) for (const i of [3, 5, 7]) p.thorn(q[i][0], q[i][1], k >= 0 ? 2.2 : -2.2, 0.05, 0.025); }
+    p.legs([[-0.24, 0.08, 146, 0.32], [-0.12, 0.14, 116, 0.36], [0.06, 0.22, 78, 0.36], [0.2, 0.2, 44, 0.38]], { w: 0.055 });
+    p.drop(-0.26, 0.17, 0.13, 1.1); x.beginPath(); for (let i = 0; i <= 80; i++) { const a = i / 80 * TAU, r = 1 + 0.035 * Math.abs(Math.sin(a * 5.5 + 0.4)); x.lineTo(0.12 + Math.cos(a) * 0.32 * r, Math.sin(a) * 0.29 * r); } x.fill(); p.both(() => p.whip(0.3, 0.17, 0.5, 0.25, 0.6, 0.12, 0.09, 0.008));
+    p.folds(0.06, 0, 0.27, 0.24, 4, 0.028); p.plates(-0.28, 0.15, 0.12, 2, 0.026); p.pale(); p.egg(0.33, 0, 0.05, 0.034); p.ink(); if (p.fine(30)) p.egg(0.34, 0, 0.017, 0.03);
+  }, eyes: [[0.36, 0.115, 0.04]] },
+  goddess: { body: [[0, 0.21, 0.21]], art: (p) => { // one enormous nerve cell
+    p.arms(8, 0.17, 0.3, { w: 0.085, fork: 1, tip: 0.02, turn: 0.75 }); const s = Math.sin(p.walk) * 0.06, q = p.whip(-0.14, 0, -0.42, s * 1.6, -0.66, -s, 0.085, 0.04, 9); for (const k of [0.6, 0, -0.6]) { p.whip(q[9][0], q[9][1], q[9][0] - 0.07, q[9][1] + k * 0.08, q[9][0] - 0.12, q[9][1] + k * 0.18, 0.035, 0.014, 4); p.egg(q[9][0] - 0.12, q[9][1] + k * 0.18, 0.026); }
+    p.pale(); for (let i = 2; i < 9; i += 2) p.limb([q[i][0] + 0.02, q[i][1], q[i][2] * 0.62], [q[i][0] - 0.02, q[i][1], q[i][2] * 0.62]); p.ink(); const { x } = p; x.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, r = 0.2 * (1 + 0.1 * Math.cos(a * 8 + 2.36)); x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); if (p.fine(40)) { p.pale(); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU + 0.2; p.egg(Math.cos(a) * 0.165, Math.sin(a) * 0.165, 0.009); } p.ink(); }
+  }, big: [[0.02, 0, 0.115]] },
+  pantheon: { body: [[0, 0.36, 0.34]], art: (p) => { // five of them, holding on to each other
+    const c = [[0, 0, 0.15], [0.26, 0.17, 0.12], [0.25, -0.18, 0.11], [-0.25, 0.18, 0.115], [-0.26, -0.17, 0.125]].map(([a, b, r], i) => [a + 0.012 * Math.sin(p.walk + i), b + 0.012 * Math.cos(p.walk + i * 2), r]); for (const [i, k] of [[1, 0.6], [2, -0.6], [3, 2.5], [4, -2.5]]) for (const d of [-0.75, 0, 0.75]) { const [a, b, r] = c[i], g = k + d, s = Math.sin(p.walk + i + d * 3) * 0.14; p.whip(a + Math.cos(g) * r * 0.7, b + Math.sin(g) * r * 0.7, a + Math.cos(g + s) * (r + 0.13), b + Math.sin(g + s) * (r + 0.13), a + Math.cos(g - s) * (r + 0.26), b + Math.sin(g - s) * (r + 0.26), 0.06, 0.012, 6); p.egg(a + Math.cos(g - s) * (r + 0.26), b + Math.sin(g - s) * (r + 0.26), 0.022); }
+    for (const i of [1, 2, 3, 4]) p.limb([c[0][0], c[0][1], 0.1], [(c[i][0]) / 2, c[i][1] / 2, 0.055], [c[i][0], c[i][1], 0.1]); p.limb([...c[1].slice(0, 2), 0.05], [...c[2].slice(0, 2), 0.05]); p.limb([...c[3].slice(0, 2), 0.05], [...c[4].slice(0, 2), 0.05]);
+    for (const [a, b, r] of c) p.egg(a, b, r); p.pale(); c.forEach(([a, b, r], i) => { p.ring(a, b, r * 0.72, 0.018); p.egg(a, b, r * (i ? 0.4 : 0.46)); }); p.ink(); if (p.fine(22)) for (const [a, b, r] of c) p.egg(a + r * 0.12, b, r * 0.2); if (p.fine(50)) { p.pale(); for (const i of [1, 2, 3, 4]) for (const k of [0.42, 0.54]) p.egg(c[i][0] * k, c[i][1] * k, 0.011); p.ink(); }
+  } },
+  pantheon2: { body: [[0, 0.38, 0.38]], art: (p) => { // the same, wired together
+    const n = 9, R = 0.35, at_ = (i, r) => [Math.cos(i / n * TAU + 0.35) * r, Math.sin(i / n * TAU + 0.35) * r]; p.arms(n, 0.33, 0.27, { w: 0.05, tip: 0.028, turn: 0.5 }); p.egg(0, 0, 0.4); p.pale(); for (let i = 0; i < n; i++) { const [a, b] = at_(i, R * 0.94); for (const k of p.fine(28) ? [2, 3, 4] : [4]) { const [c, d] = at_(i + k, R * 0.94); p.line(0.014, a, b, c, d); } } for (let i = 0; i < n; i++) { const [a, b] = at_(i, R * 0.94); p.egg(a, b, 0.038); } p.ink(); p.egg(0, 0, 0.13); p.pale(); p.ring(0, 0, 0.1, 0.02); p.egg(0, 0, 0.055); p.ink(); if (p.fine(40)) for (let i = 0; i < n; i++) { const [a, b] = at_(i, R * 0.94); p.egg(a, b, 0.016); }
+  } },
+  pantheon3: { body: [[-0.03, 0.4, 0.33]], art: (p) => { mind(p, 0.38, 0.31, 7); }, eyes: [[0.3, 0.09, 0.045]] },
+  pantheon4: { body: [[-0.03, 0.42, 0.37]], art: (p) => { mind(p, 0.4, 0.35, 10, 1); }, eyes: [[0.3, 0.085, 0.046], [0.22, 0.2, 0.034]] },
+  pantheon5: { body: [[-0.03, 0.43, 0.4]], art: (p) => { mind(p, 0.42, 0.38, 13, 2); }, eyes: [[0.32, 0.07, 0.046], [0.26, 0.18, 0.038], [0.15, 0.27, 0.03]] },
+  // ---- what is above that is mostly eye
+  overmind: { body: [[0, 0.33, 0.33]], art: (p) => { p.arms(9, 0.28, 0.38, { w: 0.1, suckers: 1 }); lids(p, 0.33, 12, 0.07); p.pale(); p.ring(0, 0, 0.29, 0.016); p.ink(); }, big: [[0.03, 0, 0.215]], o: { slit: 1 } },
+  overmind2: { body: [[0, 0.37, 0.35]], art: (p) => { p.arms(11, 0.3, 0.36, { w: 0.095, suckers: 1, alt: 0.72 }); lids(p, 0.36, 14, 0.07); p.pale(); if (p.fine(30)) p.both(() => { for (const r of [0.185, 0.215]) { p.x.lineWidth = p.w(0.013); p.x.beginPath(); p.x.arc(0.08, 0.155, r, 0.75, 3.3); p.x.stroke(); } }); p.egg(-0.2, 0, 0.05, 0.018); p.ink(); }, big: [[0.08, 0.155, 0.135], [0.08, -0.155, 0.135]] },
+  overmind3: { body: [[0, 0.38, 0.38]], art: (p) => { p.arms(12, 0.32, 0.36, { w: 0.09, suckers: 1, alt: 0.7, fork: 1 }); lids(p, 0.375, 18, 0.06); p.pale(); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + Math.PI / 3; p.line(0.018, 0, 0, Math.cos(a) * 0.3, Math.sin(a) * 0.3); if (p.fine(36)) for (const k of [0.2, 0.25, 0.3]) p.egg(Math.cos(a) * k, Math.sin(a) * k, 0.022); } p.ink(); }, big: [[0.2, 0, 0.13], [-0.1, 0.173, 0.13], [-0.1, -0.173, 0.13]] },
+  overmind4: { body: [[0, 0.4, 0.4]], art: (p) => { p.arms(14, 0.34, 0.36, { w: 0.085, suckers: 1, alt: 0.66 }); halo(p, 14, 0.47, 0.03); lids(p, 0.395, 20, 0.055); p.pale(); p.ring(0, 0, 0.2, 0.015); if (p.fine(36)) for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; p.line(0.01, Math.cos(a) * 0.215, Math.sin(a) * 0.215, Math.cos(a) * 0.24, Math.sin(a) * 0.24); } p.ink(); }, big: [[0, 0, 0.165], [0.21, 0.21, 0.066], [0.21, -0.21, 0.066], [-0.21, 0.21, 0.066], [-0.21, -0.21, 0.066]], o: { slit: 1 } },
+  overmind5: { body: [[0, 0.42, 0.42]], art: (p) => { p.arms(16, 0.36, 0.36, { w: 0.08, suckers: 1, alt: 0.62, fork: 1 }); halo(p, 16, 0.485, 0.028); lids(p, 0.41, 24, 0.05); p.pale(); for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * TAU; p.whip(Math.cos(a) * 0.15, Math.sin(a) * 0.15, Math.cos(a) * 0.28, Math.sin(a) * 0.28, Math.cos(a) * 0.37, Math.sin(a) * 0.37, 0.03, 0.006, 4); } p.ink(); }, big: [[0, 0, 0.13], ...[0, 1, 2, 3, 4, 5].map(i => [Math.cos(i / 6 * TAU) * 0.26, Math.sin(i / 6 * TAU) * 0.26, 0.088])], o: { slit: 1 } },
+  overmind6: { body: [[0, 0.44, 0.44]], art: (p) => { p.arms(20, 0.38, 0.38, { w: 0.075, suckers: 1, alt: 0.58, fork: 1 }); halo(p, 20, 0.5, 0.03); lids(p, 0.43, 28, 0.05); p.pale(); for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + p.walk * 0.0; i % 2 ? p.egg(Math.cos(a) * 0.365, Math.sin(a) * 0.365, 0.018) : p.poly(Math.cos(a - 0.075) * 0.335, Math.sin(a - 0.075) * 0.335, Math.cos(a) * 0.4, Math.sin(a) * 0.4, Math.cos(a + 0.075) * 0.335, Math.sin(a + 0.075) * 0.335); } p.ring(0, 0, 0.318, 0.014); p.ink(); }, big: [[0.01, 0, 0.275]], o: { slit: 1 } },
+  // ---- the army
+  swarmling: { body: [[-0.22, 0.17, 0.1], [0.04, 0.12, 0.08], [0.27, 0.15, 0.13]], art: (p, b) => { p.legs(six(0.03, 0.09, 0.35)); p.feelers(0.34, 0.07, 0.18); p.jaws(0.38, 0.1, 0.24, { teeth: 1 }); p.egg(-0.06, 0, 0.035, 0.045); p.drop(...b.body[0], 1.2); p.egg(...at(b.body[1])); p.skull(...b.body[2]); p.plates(...b.body[0], 2, 0.024); if (p.fine(40)) { p.pale(); p.bow(0.014, 0.06, -0.055, 0.09, 0, 0.06, 0.055); p.line(0.013, 0.2, 0, 0.32, 0); p.ink(); } }, eyes: [[0.28, 0.085, 0.032]] },
+  stinger: { body: [[-0.06, 0.21, 0.13], [0.17, 0.13, 0.13]], art: (p) => { // a scorpion, tail curled to one side
+    p.legs(eight(0.04, 0.12, 0.36)); const s = Math.sin(p.walk) * 0.05; for (let i = 0; i < 6; i++) { const t = i / 5, a = Math.PI + t * t * 1.5 + s * t, X = -0.24 - 0.085 * i + t * t * 0.13, Y = t * t * 0.24 + s * t; p.egg(X, Y, 0.055 - i * 0.003, 0.05 - i * 0.004, a); if (i === 5) { p.egg(X + 0.02, Y + 0.075, 0.05, 0.045); p.whip(X + 0.04, Y + 0.1, X + 0.12, Y + 0.17, X + 0.2, Y + 0.09, 0.042, 0.004, 5); } }
+    pincers(p, 0.2, 0.1, 0.42, 0.24, 0.12); p.egg(-0.06, 0, 0.21, 0.13); p.egg(0.17, 0, 0.13, 0.125); p.plates(-0.06, 0.21, 0.13, 4, 0.024); if (p.fine(40)) { p.pale(); p.bow(0.013, 0.1, 0.06, 0.2, 0.03, 0.27, 0.05); p.bow(0.013, 0.1, -0.06, 0.2, -0.03, 0.27, -0.05); p.ink(); }
+  }, eyes: [[0.2, 0.035, 0.022]] },
+  spider: { body: [[-0.24, 0.23, 0.2], [0.1, 0.13, 0.12]], art: (p) => { p.legs([[0, 0.07, 150, 0.6], [0.06, 0.09, 112, 0.52], [0.12, 0.09, 68, 0.52], [0.17, 0.07, 32, 0.62]], { bend: 0.55 }); p.both(() => p.whip(0.18, 0.05, 0.28, 0.1, 0.31, 0.03, 0.05, 0.012, 5)); p.egg(-0.24, 0, 0.23, 0.2); p.egg(0.1, 0, 0.13, 0.115); p.pale(); p.poly(-0.36, -0.06, -0.25, 0, -0.14, -0.065, -0.14, 0.065, -0.25, 0, -0.36, 0.06); if (p.fine(36)) { p.both(() => { p.bow(0.013, -0.4, 0.09, -0.27, 0.17, -0.1, 0.13); p.bow(0.013, 0.04, 0.05, 0.1, 0.07, 0.15, 0.04); }); } p.ink(); }, eyes: [[0.17, 0.034, 0.022], [0.14, 0.075, 0.016]] },
+  mosquito: { body: [[-0.22, 0.25, 0.055], [0.09, 0.11, 0.09], [0.24, 0.07, 0.07]], art: (p) => { p.legs([[0.03, 0.04, 150, 0.62], [0.08, 0.05, 104, 0.54], [0.13, 0.04, 42, 0.54]], { w: 0.036, bend: 0.5, socks: 1 }); p.both(() => p.wing(0.06, 0.05, 0.5, 0.09, 138, 0.09)); p.feelers(0.29, 0.03, 0.17, { plume: 1 }); p.limb([0.3, 0, 0.04], [0.42, 0, 0.022], [0.62, 0, 0.01]); p.limb([-0.46, 0, 0.05], [-0.2, 0, 0.1], [0, 0, 0.07]); p.egg(0.09, 0, 0.11, 0.092); p.egg(0.24, 0, 0.07, 0.068); p.pale(); for (let i = 0; i < 5; i++) p.line(0.026, -0.4 + i * 0.075, -0.028, -0.4 + i * 0.075, 0.028); if (p.fine(40)) p.both(() => p.bow(0.012, 0.02, 0.045, 0.1, 0.06, 0.17, 0.035)); p.ink(); }, eyes: [[0.26, 0.045, 0.028]] },
+  locust: { body: [[-0.16, 0.34, 0.1], [0.16, 0.12, 0.12], [0.31, 0.08, 0.1]], art: (p) => { const k = Math.sin(p.walk) * 0.03; p.legs([[0.1, 0.06, 118, 0.28], [0.2, 0.06, 48, 0.28]]); p.both(() => { p.limb([0.02, 0.07, 0.07], [-0.12, 0.2, 0.1], [-0.27, 0.32 + k, 0.045]); p.limb([-0.27, 0.32 + k, 0.04], [-0.46, 0.2 + k, 0.026], [-0.6, 0.15 + k, 0.018]); if (p.fine(30)) for (let i = 1; i < 5; i++) p.thorn(-0.27 - i * 0.055, 0.32 - i * 0.034 + k, 1.9, 0.035, 0.016); if (p.fine(34)) { p.pale(); for (let i = 0; i < 4; i++) p.line(0.012, -0.03 - i * 0.045, 0.1 + i * 0.043, -0.07 - i * 0.045, 0.13 + i * 0.043); p.ink(); } p.wing(0.08, 0.04, 0.6, 0.075, 171, 0.02); }); p.feelers(0.37, 0.03, 0.2); p.limb([-0.48, 0, 0.05], [-0.15, 0, 0.17], [0.05, 0, 0.17]); p.egg(0.15, 0, 0.13, 0.125); p.egg(0.31, 0, 0.08, 0.1); p.pale(); p.line(0.016, 0.05, 0, 0.26, 0); if (p.fine(30)) p.both(() => p.bow(0.014, 0.06, 0.085, 0.14, 0.05, 0.25, 0.075)); p.ink(); }, eyes: [[0.33, 0.085, 0.036]] },
+  roach: { body: [[-0.14, 0.36, 0.215], [0.24, 0.13, 0.19], [0.38, 0.05, 0.08]], art: (p) => { p.legs([[-0.14, 0.12, 146, 0.42], [0, 0.14, 116, 0.36], [0.14, 0.12, 54, 0.32]], { spurs: 1 }); p.both(() => { const s = Math.sin(p.walk) * 0.06; p.whip(0.4, 0.04, 0.62, 0.12 + s, 0.8, 0.36 - s, 0.024, 0.006); p.whip(-0.46, 0.06, -0.54, 0.11, -0.6, 0.12, 0.04, 0.012, 4); }); p.drop(-0.14, 0.36, 0.215, 1.02); p.egg(0.38, 0, 0.055, 0.08); p.egg(0.24, 0, 0.135, 0.195); p.pale(); p.bow(0.02, 0.09, 0.02, -0.2, -0.03, -0.46, 0.05); p.x.lineWidth = p.w(0.022); p.x.beginPath(); p.x.ellipse(0.24, 0, 0.09, 0.145, 0, 0.5, TAU - 0.5); p.x.stroke(); if (p.fine(36)) { for (const [a, b, c, d] of [[-0.02, 0.05, -0.3, 0.17], [-0.06, 0.03, -0.42, 0.1], [0, -0.06, -0.3, -0.17], [-0.06, -0.05, -0.42, -0.1]]) p.bow(0.01, a, b, (a + c) / 2, d * 0.95, c, d * 0.92); p.both(() => p.egg(0.25, 0.055, 0.026, 0.036)); } p.ink(); }, eyes: [[0.4, 0.05, 0.02]] },
+  giantspider: { body: [[-0.28, 0.27, 0.24], [0.13, 0.17, 0.155]], art: (p) => { p.legs([[0.02, 0.08, 150, 0.68], [0.09, 0.11, 114, 0.6], [0.16, 0.11, 68, 0.6], [0.22, 0.08, 30, 0.68]], { w: 0.085, bend: 0.55, socks: 1 }); p.both(() => { p.whip(0.24, 0.06, 0.4, 0.14, 0.44, 0.05, 0.075, 0.03, 5); p.whip(0.27, 0.04, 0.35, 0.05, 0.36, 0.01, 0.06, 0.005, 4); }); if (p.fine(30)) for (let i = 0; i < 22; i++) { const a = 1 + i / 21 * (TAU - 2); p.thorn(-0.28 + Math.cos(a) * 0.255, Math.sin(a) * 0.225, a + 0.25, 0.05, 0.018); } p.egg(-0.28, 0, 0.27, 0.24); p.egg(0.13, 0, 0.17, 0.155); p.pale(); for (let i = 0; i < 4; i++) { const u = -0.46 + i * 0.1, h = 0.17 - Math.abs(i - 1.6) * 0.03; p.x.lineWidth = p.w(0.028); p.x.beginPath(); p.x.moveTo(u, -h); p.x.lineTo(u + 0.055, 0); p.x.lineTo(u, h); p.x.stroke(); } if (p.fine(36)) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.39; p.line(0.012, 0.11 + Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0.11 + Math.cos(a) * 0.105, Math.sin(a) * 0.095); } p.ink(); }, eyes: [[0.25, 0.034, 0.026], [0.21, 0.085, 0.019]] },
+  centipede: { body: [[-0.3, 0.28, 0.1], [0.05, 0.2, 0.105], [0.42, 0.1, 0.11]], art: (p) => { // it swims rather than walks
+    const n = 11, q = []; for (let i = 0; i < n; i++) { const X = 0.32 - i * 0.092; q.push([X, Math.sin(p.walk - i * 0.75) * 0.055 * Math.min(1, i / 3)]); }
+    for (let i = 1; i < n; i++) { const [X, Y] = q[i]; for (const s of [1, -1]) { const g = Math.sin(p.walk * 1 - i * 1.1 + (s > 0 ? 0 : Math.PI)) * 0.075, l = 0.2 + 0.05 * Math.sin(i / n * Math.PI); if (p.fine(24)) p.limb([X, Y + s * 0.05, 0.036], [X - 0.01 + g * 0.4, Y + s * (0.06 + l * 0.5), 0.028], [X - 0.05 + g, Y + s * (0.05 + l), 0.01]); else p.line(0.026, X, Y, X - 0.05 + g, Y + s * (0.05 + l)); } }
+    const e = q[n - 1]; p.both(s => p.whip(e[0], e[1] * s, e[0] - 0.12, e[1] * s + 0.1, e[0] - 0.24, e[1] * s + 0.09, 0.034, 0.006, 5)); p.feelers(0.48, 0.05, 0.24); p.jaws(0.48, 0.09, 0.17); for (let i = n - 1; i >= 0; i--) p.egg(q[i][0], q[i][1], 0.058, i === n - 1 ? 0.06 : 0.09); p.egg(0.42, 0, 0.1, 0.105); p.pale(); for (let i = 0; i < n - 1; i++) { const a = [(q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2]; p.bow(0.02, a[0], a[1] - 0.062, a[0] + 0.02, a[1], a[0], a[1] + 0.062); if (p.fine(44)) p.egg(q[i][0], q[i][1], 0.014, 0.026); } p.ink();
+  }, eyes: [[0.46, 0.06, 0.027]] },
+  wasp: { body: [[-0.32, 0.24, 0.13], [0.08, 0.13, 0.12], [0.29, 0.08, 0.12]], art: (p, b) => { p.legs(six(0.07, 0.08, 0.36), { w: 0.048 }); p.both(() => { p.wing(0.02, 0.08, 0.44, 0.09, 152, 0.08); p.wing(0.1, 0.09, 0.6, 0.12, 132, 0.08); }); p.feelers(0.33, 0.05, 0.22, { wide: 0.6 }); p.jaws(0.34, 0.06, 0.08); p.thorn(-0.56, 0, Math.PI, 0.17, 0.04); p.limb([-0.1, 0, 0.05], [-0.02, 0, 0.035], [0.02, 0, 0.06]); p.drop(...b.body[0], 1.12); p.egg(0.08, 0, 0.13, 0.12); p.skull(...b.body[2]); p.pale(); for (let i = 0; i < 4; i++) { const u = -0.47 + i * 0.085, h = 0.125 * Math.sqrt(Math.max(0.05, 1 - Math.pow((u + 0.32) / 0.26, 2))), { x } = p; x.beginPath(); x.moveTo(u, -h); x.quadraticCurveTo(u + 0.045, -h * 0.4, u + 0.015, 0); x.quadraticCurveTo(u + 0.045, h * 0.4, u, h); x.lineTo(u + 0.034, h); x.quadraticCurveTo(u + 0.08, 0, u + 0.034, -h); x.fill(); } if (p.fine(34)) p.both(() => { p.whip(0.02, 0.05, 0.08, 0.085, 0.16, 0.06, 0.02, 0.006, 4); }); p.ink(); }, eyes: [[0.31, 0.085, 0.036]] },
+  devourer: { body: [[-0.24, 0.28, 0.24], [0.16, 0.27, 0.28]], art: (p) => { // a mouth with legs
+    const g = 0.05 + Math.sin(p.walk * 2) * 0.03; p.legs([[-0.28, 0.12, 148, 0.42], [-0.16, 0.18, 118, 0.38], [-0.02, 0.2, 92, 0.34], [0.1, 0.2, 64, 0.32]], { w: 0.075, spurs: 1 }); if (p.fine(22)) p.both(() => { for (let i = 0; i < 4; i++) p.thorn(-0.42 + i * 0.12, 0.17 + i * 0.012, 2.1, 0.1, 0.055); }); p.drop(-0.24, 0.29, 0.24, 1.1); p.egg(0.14, 0, 0.25, 0.27); p.both(() => { const { x } = p; x.beginPath(); x.moveTo(0.1, 0.24); x.quadraticCurveTo(0.42, 0.33 + g, 0.6, 0.09 + g); x.quadraticCurveTo(0.38, 0.13 + g, 0.24, 0.02); x.fill(); });
+    p.pale(); { const { x } = p; x.beginPath(); x.moveTo(0.18, 0); x.quadraticCurveTo(0.34, 0.16 + g, 0.56, 0.1 + g); x.lineTo(0.4, 0); x.lineTo(0.56, -0.1 - g); x.quadraticCurveTo(0.34, -0.16 - g, 0.18, 0); x.fill(); } p.ink(); p.poly(0.3, 0, 0.6, 0.055, 0.6, -0.055); p.both(() => { for (let i = 0; i < 4; i++) p.thorn(0.27 + i * 0.075, 0.115 + g * 0.9 - i * 0.004, -1.35, 0.075, 0.045); }); p.plates(-0.26, 0.27, 0.23, 3, 0.032); 
+  }, eyes: [[0.1, 0.18, 0.036]] },
+  goon: { body: [[-0.2, 0.3, 0.27], [0.12, 0.2, 0.3], [0.32, 0.1, 0.13]], art: (p) => { // mostly shoulders
+    p.legs([[-0.24, 0.16, 146, 0.38], [-0.08, 0.2, 112, 0.36], [0.06, 0.2, 80, 0.34]], { w: 0.085, spurs: 1 }); pincers(p, 0.16, 0.22, 0.46, 0.33, 0.2, 0.1); p.jaws(0.4, 0.08, 0.1, { teeth: 1 }); p.drop(-0.2, 0.31, 0.27, 1.04); p.egg(0.12, 0, 0.2, 0.3); p.egg(0.32, 0, 0.11, 0.135); if (p.fine(22)) p.both(() => { p.thorn(0.08, 0.28, 1.9, 0.12, 0.07); p.thorn(-0.02, 0.26, 2.1, 0.1, 0.06); }); p.plates(-0.22, 0.29, 0.26, 3, 0.036); p.pale(); p.both(() => { p.bow(0.024, 0.05, 0.24, 0.17, 0.15, 0.19, 0.03); if (p.fine(34)) { p.egg(0.13, 0.19, 0.018); p.egg(0.07, 0.12, 0.014); p.bow(0.013, -0.02, 0.2, 0.06, 0.1, 0.08, 0.02); } }); p.ink();
+  }, eyes: [[0.36, 0.075, 0.032]] },
+  // ---- energy
+  nightbug: { body: [[-0.14, 0.28, 0.2], [0.2, 0.12, 0.14], [0.33, 0.07, 0.09]], art: (p) => { p.legs(six(0.06, 0.13, 0.3)); p.feelers(0.38, 0.03, 0.17); p.drop(-0.14, 0.28, 0.2, 1.08); p.egg(0.2, 0, 0.12, 0.145); p.egg(0.33, 0, 0.07, 0.088); p.pale(); p.line(0.018, 0.1, 0, -0.18, 0); p.egg(-0.29, 0, 0.085, 0.1); if (p.fine(30)) { p.ink(); p.ring(-0.29, 0, 0.055, 0.014); p.pale(); p.both(() => p.bow(0.012, 0.06, 0.1, -0.05, 0.15, -0.16, 0.13)); } p.ink(); }, eyes: [[0.35, 0.06, 0.024]] },
+  moth: { body: [[-0.14, 0.24, 0.07], [0.12, 0.09, 0.08]], art: (p) => { const { x } = p, k = 1 - 0.1 * (1 + Math.sin(p.walk)) / 2; p.both(() => { x.save(); x.scale(1, k); x.beginPath(); x.moveTo(0.1, 0.03); x.bezierCurveTo(0.24, 0.3, 0.3, 0.52, 0.18, 0.62); x.quadraticCurveTo(-0.08, 0.52, -0.1, 0.32); x.quadraticCurveTo(-0.24, 0.5, -0.38, 0.36); x.quadraticCurveTo(-0.36, 0.1, -0.02, 0.03); x.fill(); p.pale(); p.egg(0.1, 0.4, 0.07, 0.08); x.lineWidth = p.w(0.018); x.beginPath(); x.moveTo(0.22, 0.52); x.quadraticCurveTo(0.02, 0.46, 0, 0.2); x.stroke(); p.egg(-0.25, 0.27, 0.036, 0.045); p.ink(); if (p.fine(20)) { p.egg(0.1, 0.4, 0.034, 0.04); } x.restore(); }); p.feelers(0.19, 0.03, 0.2, { plume: 1, wide: 0.8 }); p.drop(-0.14, 0.25, 0.075, 1.1); p.egg(0.12, 0, 0.09, 0.08); p.plates(-0.16, 0.23, 0.07, 3, 0.02); }, eyes: [[0.16, 0.05, 0.024]] },
+  bat: { body: [[-0.06, 0.2, 0.11], [0.18, 0.1, 0.1]], art: (p) => { const { x } = p, k = 1 - 0.16 * (1 + Math.sin(p.walk * 2)) / 2; p.both(() => { x.save(); x.scale(1, k); x.beginPath(); x.moveTo(0.1, 0.05); x.quadraticCurveTo(0.3, 0.26, 0.2, 0.44); x.quadraticCurveTo(0.22, 0.6, 0, 0.74); x.quadraticCurveTo(-0.02, 0.6, -0.18, 0.56); x.quadraticCurveTo(-0.1, 0.42, -0.26, 0.32); x.quadraticCurveTo(-0.12, 0.22, -0.18, 0.05); x.fill(); if (p.fine(26)) { p.pale(); for (const [a, b] of [[0, 0.68], [-0.15, 0.53], [-0.22, 0.32]]) p.bow(0.012, 0.17, 0.42, (0.17 + a) / 2 - 0.02, (0.42 + b) / 2 - 0.04, a, b); p.ink(); } x.restore(); }); p.both(() => p.poly(0.16, 0.05, 0.34, 0.12, 0.24, 0.01)); p.drop(-0.06, 0.2, 0.11, 1.2); p.egg(0.18, 0, 0.1, 0.1); if (p.fine(36)) { p.pale(); p.both(() => p.bow(0.012, 0.02, 0.05, -0.08, 0.075, -0.16, 0.04)); p.ink(); } }, eyes: [[0.22, 0.045, 0.026]] },
 };
+const at = ([cx, rx, ry]) => [cx, 0, rx, ry];
+// a brain on tendrils
+function mind(p, rx, ry, n, crest = 0) {
+  const { x } = p; p.arms(n, Math.min(rx, ry) * 0.94, 0.3, { w: 0.07, fork: crest > 0, tip: 0.02 }); if (crest > 1) halo(p, 13, ry + 0.09, 0.024); p.both(() => p.whip(rx * 0.72, ry * 0.42, rx * 1.35, ry * 0.8, rx * 1.55, ry * 0.3, 0.075, 0.006)); if (crest) p.both(() => { for (let i = 0; i < 3 + crest; i++) { const a = 1.1 + i * 0.42; p.thorn(Math.cos(a) * rx * 0.94 - 0.03, Math.sin(a) * ry * 0.94, a + 0.35, 0.1 + 0.03 * crest, 0.075); } });
+  x.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * TAU, r = 1 + 0.04 * Math.abs(Math.sin(a * 6.5)); x.lineTo(-0.03 + Math.cos(a) * rx * r, Math.sin(a) * ry * r); } x.fill(); p.folds(-0.09, 0, rx * 0.8, ry * 0.84, 4 + crest, 0.028);
+}
+// a ring of teeth round an eye
+function lids(p, r, n, len) { for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * TAU; p.thorn(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95, a, len * (i % 2 ? 0.7 : 1.1) + 0.02 * p.rank * (i % 2 ? 0 : 1), r * 3.6 / n); } p.egg(0, 0, r); }
+// beads that circle it without touching
+function halo(p, n, r, s) { if (!p.fine(16)) return; for (let i = 0; i < n; i++) { const a = i / n * TAU + p.walk / n; p.egg(Math.cos(a) * r, Math.sin(a) * r, i % 2 ? s * 0.55 : s); } }
+function pincers(p, hx, hy, cx, cy, r, w = 0.06) { p.both(s => { const g = 0.12 + Math.sin(p.walk + s) * 0.08, ex = (hx + cx) / 2 - 0.02, ey = cy + 0.05, { x } = p; p.limb([hx, hy, w * 0.9], [ex, ey, w], [cx, cy, w * 0.9]); x.save(); x.translate(cx, cy); x.rotate(-0.42); p.egg(r * 0.5, 0, r * 0.62, r * 0.46); p.whip(r * 0.6, r * 0.24, r * 1.35, r * (0.5 + g), r * 1.75, r * (0.05 + g * 0.6), r * 0.42, 0.006, 7); p.whip(r * 0.6, -r * 0.24, r * 1.3, -r * (0.42 + g), r * 1.6, -r * (0.02 + g * 0.4), r * 0.34, 0.006, 7); if (p.fine(38)) { p.pale(); p.bow(0.013, r * 0.16, r * 0.18, r * 0.5, r * 0.36, r * 0.86, r * 0.2); p.egg(r * 0.42, 0, r * 0.09); p.ink(); } x.restore(); }); }
 
-// what the swarm keeps: a cut of meat with a ring of bone, and a curled grub
+// ---- what a creature grows as it levels. Under the body: things that change its outline. Over it: things cut into it.
+function growUnder(p, b) {
+  const k = p.rank, back = b.body[0], [cx, rx, ry] = back; if (k < 2 || !p.fine(14)) return; const eldritch = b.body.length === 1 && (b.big || !b.eyes);
+  if (eldritch) { const r = Math.max(rx, ry) + 0.02; if (k >= 3) for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; p.thorn(Math.cos(a) * r, Math.sin(a) * r, a, i % 3 ? 0.05 : 0.11, 0.035); } return; }
+  p.both(() => { // spines down the sides, then taller ones, then a crown of them
+    const n = 2 + k, len = 0.035 + 0.024 * k; for (let i = 0; i < n; i++) { const a = (1.75 + i / Math.max(1, n - 1) * 1.05), c = Math.cos(a), s = Math.sin(a); p.thorn(cx + c * rx * 0.92, s * ry * 0.94, a + 0.45, len * (i % 2 ? 1 : 0.7), 0.05); }
+    const [tx, tr, th] = b.body[Math.min(1, b.body.length - 1)]; if (k >= 3) { p.whip(tx + tr * 0.3, th * 0.8, tx + tr * 0.1, th + 0.08, tx - tr * 0.7, th + 0.06 + 0.02 * k, 0.05, 0.004, 5); } if (k >= 4) p.whip(tx + tr * 0.7, th * 0.75, tx + tr, th + 0.09, tx + tr * 0.2, th + 0.13, 0.045, 0.004, 5);
+    if (k >= 5) { p.whip(cx - rx * 0.8, ry * 0.3, cx - rx * 1.3, ry * 0.75, cx - rx * 1.1 - 0.16, ry * 0.6 + 0.05 * Math.sin(p.walk), 0.045, 0.01, 7); }
+  });
+}
+function growOver(p, b, marked) {
+  const k = p.rank, [cx, rx, ry] = b.body[0]; if (!k || !p.fine(24)) return; p.pale(); const last = b.body.length - 1, [tx, tr, th] = b.body[Math.min(1, last)], [hx, hr, hh] = b.body[last];
+  if (b.body.length === 1) { if (p.fine(34)) for (let i = 0; i < 6 * (k + 1); i++) { const a = i / (6 * (k + 1)) * TAU; p.egg(cx + Math.cos(a) * rx * 0.93, Math.sin(a) * ry * 0.93, i % (k + 1) ? 0.007 : 0.014); } p.ink(); return; }
+  if (!marked && k >= 2) p.both(() => { const n = 3 + k; for (let i = 0; i < n; i++) { const u = -0.72 + i / (n - 1) * 1.3, h = Math.sqrt(1 - u * u) * 0.66; p.egg(cx + u * rx * 0.94 - 0.012, h * ry, 0.011 + 0.0016 * k); } });
+  if (k >= 1 && last > 1) p.both(() => p.bow(0.013, tx - tr * 0.6, th * 0.42, tx, th * 0.72, tx + tr * 0.62, th * 0.4)); // a line on each shoulder
+  if (k >= 3 && last > 1) p.both(() => { p.bow(0.014, hx - hr * 0.55, hh * 0.3, hx - hr * 0.1, hh * 0.62, hx + hr * 0.5, hh * 0.24); });
+  if (k >= 4) { p.poly(tx - tr * 0.45, 0, tx, th * 0.26, tx + tr * 0.45, 0, tx, -th * 0.26); p.ink(); p.egg(tx, 0, tr * 0.12, th * 0.09); p.pale(); }
+  if (k >= 5) for (const u of [-0.2, 0.2]) p.egg(hx - hr * 0.45, u * hh, 0.013); p.ink();
+}
+
+// what the swarm keeps: a cut of meat with a ring of bone, and a curled grub. And what it builds: a cocoon,
+// a hatchery's brood cell, and the mound that marks an expansion.
 const STOCK = {
+  '@cocoon': (x, walk, ink, pale) => { x.fillStyle = pale; x.beginPath(); x.ellipse(0, 0, 0.44, 0.26, 0, 0, 7); x.fill(); x.strokeStyle = ink; x.lineCap = 'round'; x.lineWidth = 0.04; for (const u of [-0.24, -0.08, 0.08, 0.24]) { const h = 0.24 * Math.sqrt(1 - Math.pow(u / 0.46, 2)); x.beginPath(); x.moveTo(u - 0.05, -h); x.quadraticCurveTo(u + 0.09, 0, u - 0.05, h); x.stroke(); } },
+  '@hatchery': (x, walk, ink, pale) => { x.fillStyle = pale; x.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.2832, r = 0.45 * (1 + 0.05 * Math.cos(a * 6)); x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); x.fillStyle = ink; x.beginPath(); x.arc(0, 0, 0.31, 0, 7); x.fill(); x.save(); x.scale(0.5, 0.5); STOCK['@larva'](x, walk, ink, pale); x.restore(); },
+  '@mound': (x, walk, ink, pale) => { x.fillStyle = pale; x.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.2832, r = 0.42 * (1 + 0.07 * Math.sin(a * 5 + 1) + 0.04 * Math.sin(a * 9)); x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); x.fillStyle = ink; x.beginPath(); x.ellipse(0.02, 0.02, 0.17, 0.15, 0, 0, 7); x.fill(); },
   '@meat': (x, walk, ink, pale) => { x.fillStyle = pale; x.beginPath(); x.moveTo(-0.44, 0.02); x.bezierCurveTo(-0.48, -0.36, -0.1, -0.44, 0.14, -0.36); x.bezierCurveTo(0.44, -0.3, 0.52, -0.02, 0.36, 0.18); x.bezierCurveTo(0.24, 0.34, 0.12, 0.26, -0.02, 0.36); x.bezierCurveTo(-0.2, 0.46, -0.42, 0.34, -0.44, 0.02); x.fill(); x.strokeStyle = ink; x.lineWidth = 0.07; x.beginPath(); x.arc(0.1, -0.08, 0.12, 0, Math.PI * 2); x.stroke(); },
   '@larva': (x, walk, ink, pale) => {
     const curl = 0.16 * Math.sin(walk), a0 = -2.5 - curl, a1 = 1.35 + curl, r = 0.27; x.lineCap = 'round'; x.strokeStyle = pale; x.lineWidth = 0.34; x.beginPath(); x.arc(0, 0, r, a0, a1); x.stroke();
@@ -66,67 +234,26 @@ const OVER = {
   lantern: (x, b, walk, ink, pale) => { const [cx, rx, ry] = b.body[0], r = Math.min(0.12, Math.max(0.075, ry * 0.55)), at = cx - rx - r * 0.2; x.fillStyle = x.strokeStyle = pale; x.beginPath(); x.arc(at, 0, r, 0, 7); x.fill(); x.lineWidth = 0.03; const k = 1 + 0.12 * Math.sin(walk * 0.5); for (let i = 0; i < 5; i++) { const a = Math.PI * (0.64 + i * 0.18); x.beginPath(); x.moveTo(at + Math.cos(a) * r * 1.4, Math.sin(a) * r * 1.4); x.lineTo(at + Math.cos(a) * r * 2 * k, Math.sin(a) * r * 2 * k); x.stroke(); } },
 };
 
-function drawBug(x, name, walk, ink, pale) {
+// px: how many pixels long it will be on screen, so that nothing is drawn that would only turn grey
+function drawBug(x, name, walk, ink, pale, px = 99) {
   if (STOCK[name]) { STOCK[name](x, walk, ink, pale); return; }
-  const [kind, ...marks] = name.split('~'), b = BUGS[kind] || BUGS.drone, TAU = Math.PI * 2, blob = (cx, cy, rx, ry, a = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, a, 0, TAU); x.fill(); };
-  const mirror = (f) => { f(1); f(-1); };
-  x.lineCap = x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = ink;
-  const wide = Math.max(...b.body.map(s => s[2]));
-
-  if (b.arms) { // tentacles, all the way round
-    const [n, from, len] = b.arms; x.lineWidth = 0.035;
-    for (let i = 0; i < n; i++) {
-      const a = (i + 0.5) / n * TAU, sway = Math.sin(walk + i * 2.1) * 0.22, c = Math.cos(a), s = Math.sin(a), L = len * (0.85 + 0.15 * Math.sin(i * 5.3)), m = from + L * 0.55, e = from + L;
-      x.beginPath(); x.moveTo(c * from * 0.8, s * from * 0.8); x.quadraticCurveTo(Math.cos(a - sway) * m, Math.sin(a - sway) * m, Math.cos(a + sway) * e, Math.sin(a + sway) * e); x.stroke(); blob(Math.cos(a + sway) * e, Math.sin(a + sway) * e, 0.032, 0.032);
-    }
-  }
-  if (b.legs) {
-    const [n, back, front, len] = b.legs;
-    for (let i = 0; i < n; i++) mirror(side => {
-      const t = n > 1 ? i / (n - 1) : 0.5, hx = back + (front - back) * t, fan = (t - 0.5) * 1.5, step = Math.sin(walk + (i + (side > 0 ? 0 : 1)) * Math.PI) * 0.2, a = Math.PI / 2 - fan - step, y0 = Math.min(wide * 0.5, 0.12);
-      const kx = hx + Math.cos(a) * len * 0.5, ky = y0 + Math.sin(a) * len * 0.62, fx = kx + Math.cos(a + 0.35 - fan * 0.5) * len * 0.62, fy = ky + Math.sin(a + 0.35 - fan * 0.5) * len * 0.5;
-      x.lineWidth = 0.04; x.beginPath(); x.moveTo(hx, side * y0 * 0.6); x.lineTo(kx, side * ky); x.stroke(); x.lineWidth = 0.028; x.beginPath(); x.moveTo(kx, side * ky); x.lineTo(fx, side * fy); x.stroke();
-    });
-  }
-  if (b.kick) mirror(s => { x.lineWidth = 0.055; x.beginPath(); x.moveTo(0, s * 0.07); x.lineTo(-0.2, s * 0.27); x.stroke(); x.lineWidth = 0.03; x.beginPath(); x.moveTo(-0.2, s * 0.27); x.lineTo(-b.kick, s * 0.13); x.stroke(); });
-  if (b.wings) for (const [wx, len, w, a] of b.wings) mirror(s => { const beat = Math.sin(walk * 1.5) * 0.1; x.save(); x.translate(wx, s * 0.05); x.rotate(s * (a + beat)); x.globalAlpha *= 0.62; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(len * 0.5, -w * 1.15, len, 0); x.quadraticCurveTo(len * 0.5, w * 1.15, 0, 0); x.fill(); x.restore(); });
-  if (b.tail) { const [len, r] = b.tail; x.lineWidth = 0.075; const sw = Math.sin(walk * 0.5) * 0.06; x.beginPath(); x.moveTo(-0.25, 0); x.quadraticCurveTo(-len - 0.06, sw, -len, 0.12 + sw); x.stroke(); blob(-len + 0.02, 0.14 + sw, 0.06, 0.05); x.beginPath(); x.moveTo(-len, 0.12 + sw); x.lineTo(-len + 0.17, 0.2 + sw); x.lineTo(-len + 0.05, 0.19 + sw); x.fill(); }
-  if (b.feel) mirror(s => { x.lineWidth = 0.022; const h = b.body[b.body.length - 1], hx = h[0] + h[1] * 0.7, w = Math.sin(walk * 0.7 + s) * 0.03; x.beginPath(); x.moveTo(hx, s * h[2] * 0.4); x.quadraticCurveTo(hx + b.feel * 0.5, s * (h[2] * 0.4 + b.feel * 0.15), hx + b.feel * 0.9, s * (h[2] * 0.5 + b.feel * 0.55 + w)); x.stroke(); });
-  if (b.horns) for (const [hx, hy, len] of b.horns) mirror(s => { x.beginPath(); x.moveTo(hx - 0.06, s * hy * 0.8); x.quadraticCurveTo(hx + len * 0.4, s * (hy + len * 0.6), hx + len, s * (hy + len * 0.35)); x.quadraticCurveTo(hx + len * 0.4, s * hy, hx + 0.04, s * hy * 0.5); x.fill(); });
-  if (b.jaw) mirror(s => { const h = b.body[b.body.length - 1], jx = h[0] + h[1] * 0.75, j = b.jaw; x.beginPath(); x.moveTo(jx - 0.03, s * h[2] * 0.7); x.quadraticCurveTo(jx + j * 0.9, s * (h[2] * 0.9), jx + j, s * 0.012); x.quadraticCurveTo(jx + j * 0.5, s * h[2] * 0.45, jx - 0.02, s * h[2] * 0.2); x.fill(); });
-  if (b.spear) { const h = b.body[b.body.length - 1]; x.lineWidth = 0.022; x.beginPath(); x.moveTo(h[0], 0); x.lineTo(h[0] + b.spear, 0); x.stroke(); }
-  if (b.spear2) { const h = b.body[0]; x.beginPath(); x.moveTo(h[0] - h[1] * 0.8, 0.05); x.lineTo(h[0] - h[1] - b.spear2, 0); x.lineTo(h[0] - h[1] * 0.8, -0.05); x.fill(); }
-  if (b.claws) mirror(s => { const [cx, r] = b.claws, g = Math.sin(walk * 0.6 + s) * 0.1; x.lineWidth = 0.05; x.beginPath(); x.moveTo(0.16, s * 0.08); x.lineTo(cx, s * (0.16 + r * 0.7)); x.stroke(); x.save(); x.translate(cx + r * 0.5, s * (0.14 + r * 0.7)); x.scale(1, s); x.rotate(-0.5); x.beginPath(); x.arc(0, 0, r * 0.62, 0.5 + g, TAU - 0.15 - g); x.lineTo(r * 0.08, 0); x.fill(); x.restore(); });
-
-  for (const m of marks) if (UNDER[m]) UNDER[m](x, b, walk);
-  for (const [cx, rx, ry] of b.body) blob(cx, 0, rx, ry);
-  if (b.extra) for (const [cx, cy, r] of b.extra) blob(cx, cy, r, r);
-
-  x.fillStyle = x.strokeStyle = pale;
-  if (b.bands) for (const [cx, h] of b.bands) { x.lineWidth = 0.034; x.beginPath(); x.moveTo(cx - 0.03, -h * 0.78); x.quadraticCurveTo(cx + 0.045, 0, cx - 0.03, h * 0.78); x.stroke(); }
-  if (b.holes) for (const [cx, cy, r] of b.holes) blob(cx, cy, r, r);
-  if (b.seam) { x.lineWidth = 0.022; x.beginPath(); x.moveTo(b.seam[0], 0); x.lineTo(b.seam[1], 0); x.stroke(); }
-  if (b.folds) { const [cx, cy, r] = b.folds; x.lineWidth = 0.03; for (let i = 0; i < 4; i++) mirror(s => { const o = r * (0.25 + i * 0.24), sx = cx - r * 0.95 + i * r * 0.18; x.beginPath(); x.moveTo(sx, s * o * 0.35); x.bezierCurveTo(sx + r * 0.3, s * (o + 0.05), sx + r * 0.55, s * (o - 0.09), sx + r * (1.1 - i * 0.2), s * o * 0.8); x.stroke(); }); }
-  if (b.web) { const [n, r] = b.web; x.lineWidth = 0.022; for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.26, c = (i + 2) / n * TAU + 0.26; x.beginPath(); x.moveTo(Math.cos(a) * r, Math.sin(a) * r); x.lineTo(Math.cos(c) * r, Math.sin(c) * r); x.stroke(); blob(Math.cos(a) * r, Math.sin(a) * r, 0.05, 0.05); } blob(0, 0, 0.07, 0.07); }
-  if (b.crown) { const [n, r, s] = b.crown; for (let i = 0; i < n; i++) blob(Math.cos(i / n * TAU) * r, Math.sin(i / n * TAU) * r, s, s); }
-  if (b.maw) { const r = b.maw; x.beginPath(); x.moveTo(0.46, -r * 0.95); x.quadraticCurveTo(0.14, 0, 0.46, r * 0.95); x.lineTo(0.36, r * 0.5); x.lineTo(0.42, r * 0.28); x.lineTo(0.3, 0); x.lineTo(0.42, -r * 0.28); x.lineTo(0.36, -r * 0.5); x.closePath(); x.fill(); }
+  const [kind, ...all] = name.split('~'), b = BUGS[kind] || BUGS.drone; let rank = 0; const marks = all.filter(m => { const v = /^lv(\d)$/.exec(m); if (v) rank = +v[1]; return !v; });
+  const p = new Pen(x, ink, pale, walk, px, rank); x.lineCap = x.lineJoin = 'round';
+  for (const m of marks) if (UNDER[m]) { p.ink(); UNDER[m](x, b, walk); }
+  p.ink(); growUnder(p, b); p.ink(); b.art(p, b); const worn = marks.some(m => BACKS.includes(m)); growOver(p, b, worn);
   // a second mark on the same insect goes on its shoulders instead of its back, and round ones wear theirs behind the eyes
-  let back = 0; for (const m of marks) if (OVER[m]) { const [cx, rx, ry] = b.body[0], one = b.body.length === 1, seg = i => one ? [cx + rx * (i ? 0.3 : -0.48), rx * 0.48, ry * 0.5] : b.body[i ? b.body.length - 1 : 0]; OVER[m](x, b, walk, ink, pale, BACKS.includes(m) ? seg(back++) : null); } else if (/^scars\d/.test(m)) OVER.scars(x, b, walk, ink, pale, null, +m.slice(5));
-  x.fillStyle = x.strokeStyle = pale;
-  for (const [ex, ey, r] of b.eyes || []) mirror(s => blob(ex, s * ey, r, r));
-  for (const [ex, ey, r] of b.big || []) { x.fillStyle = pale; blob(ex, ey, r, r); x.fillStyle = ink; blob(ex + r * 0.22, ey, r * 0.48, r * 0.48); x.fillStyle = pale; blob(ex + r * 0.36, ey - r * 0.16, r * 0.13, r * 0.13); }
+  x.fillStyle = x.strokeStyle = pale; let back = 0; for (const m of marks) if (OVER[m]) { const [cx, rx, ry] = b.body[0], one = b.body.length === 1, seg = i => one ? [cx + rx * (i ? 0.3 : -0.48), rx * 0.48, ry * 0.5] : b.body[i ? b.body.length - 1 : 0]; OVER[m](x, b, walk, ink, pale, BACKS.includes(m) ? seg(back++) : null); } else if (/^scars\d/.test(m)) OVER.scars(x, b, walk, ink, pale, null, +m.slice(5));
+  for (const [ex, ey, r] of b.eyes || []) p.eye(ex, ey, r); (b.big || []).forEach(([ex, ey, r], i) => p.orb(ex, ey, r, i ? {} : b.o)); p.ink();
 }
 
-// Baked frames: name, size in pixels, four steps of a walk
+// Baked frames: name, size in pixels, eight steps of a walk
 const Bake = {
-  store: new Map(),
+  store: new Map(), held: 0,
   // halo is an outline in the colour of the ground, so a bug stands out from the crowd under it
   get(name, px, dpr, ink, pale, halo) {
-    const key = `${name}|${px}|${dpr}|${ink}|${halo || ''}`; let f = this.store.get(key); if (f) return f;
-    if (this.store.size > 160) this.store.clear();
-    const box = Math.ceil(px * 1.7 * dpr); f = [0, 1, 2, 3].map(i => { const c = document.createElement('canvas'); c.width = c.height = box; const x = c.getContext('2d'); x.translate(box / 2, box / 2); x.scale(px * dpr, px * dpr);
-      if (halo) { const e = Math.min(0.055, 2.2 / px); for (let k = 0; k < 8; k++) { x.save(); x.translate(Math.cos(k * 0.785) * e, Math.sin(k * 0.785) * e); drawBug(x, name, i / 4 * Math.PI * 2, halo, halo); x.restore(); } }
-      drawBug(x, name, i / 4 * Math.PI * 2, ink, pale); return c; });
-    f.box = px * 1.7; this.store.set(key, f); return f;
+    const key = `${name}|${px}|${dpr}|${ink}|${halo || ''}`; let f = this.store.get(key); if (f) return f; if (this.held > 1.8e7) { this.store.clear(); this.held = 0; }
+    const box = Math.ceil(px * 1.7 * dpr), steps = STOCK[name] && name === '@meat' ? 1 : 8, blank = () => { const c = document.createElement('canvas'); c.width = c.height = box; return c; }, one = i => { const c = blank(), x = c.getContext('2d'); x.translate(box / 2, box / 2); x.scale(px * dpr, px * dpr); drawBug(x, name, i / 8 * TAU, ink, pale, px * dpr); return c; };
+    const made = Array.from({ length: steps }, (_, i) => { const c = one(i); if (!halo) return c; const flat = blank(), y = flat.getContext('2d'); y.drawImage(c, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = halo; y.fillRect(0, 0, box, box); const out = blank(), x = out.getContext('2d'), e = Math.min(0.05, 2 / px) * px * dpr; for (let k = 0; k < 8; k++) x.drawImage(flat, Math.cos(k * 0.785) * e, Math.sin(k * 0.785) * e); x.drawImage(c, 0, 0); return out; });
+    f = Array.from({ length: 8 }, (_, i) => made[i % steps]); f.box = px * 1.7; this.held += box * box * steps; this.store.set(key, f); return f;
   },
 };

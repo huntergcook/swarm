@@ -2,7 +2,7 @@
 
 A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson. It is the same idle game underneath, but the screen is the swarm.
 
-Black bugs crawl over one flat colour, forage and hunt by themselves. Each kind digs its own chamber, as big as its crowd needs, and treads a path to whatever it makes: queens to the drones, drones to the meat, soldiers to the border. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
+Black bugs crawl over one flat colour, forage and hunt by themselves. The nest is dug the way a family grows: the newest creature lives by the egg, its young have chambers off its own, and so on out to the drones, so every branch is one line of descent. It is remembered between visits and keeps being dug while you are away. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
 
 The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches the view pulls back and yesterday's giants turn into ants. Pinch or scroll to go the other way: specks become bugs, time slows down, and chambers say who lives in them.
 
@@ -15,7 +15,8 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 | **Coming back** | The time you were away plays as a few seconds of growing. |
 | **Finds** | Scouts bring something back every four hours and hold up to three. Each is worth an hour of what it holds. |
 | **Eggs** | Tap a creature to hatch as many as you can afford. Undo works for 30 seconds. |
-| **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. |
+| **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. Any of them can be silenced, and twins can be offered for the newest creatures only. |
+| **Hatchery, expansion, energy** | Three buttons under your larvae and territory, each with how far along it is. |
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
 | **Hold or hover** | On any insect or egg: its level, what it makes, and what all of them make together. Every upgrade is a level. |
 | **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
@@ -37,6 +38,12 @@ None of this is announced beforehand. The notes behind **?** keep track of what 
 There is one bug on screen for each one in the swarm until the ground fills up. After that the view pulls back as numbers grow, and five times as many in the swarm is about twice as many on screen. The crowd grows for as long as every frame arrives on time and thins out when they do not, so a fast machine shows more bugs than a slow one. Without WebGL 2 a smaller crowd is drawn on a plain canvas. The number on screen is in the menu.
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
+
+## How they move
+
+Every insect has a place, a heading, a speed and a stride. It turns, walks and stops, and nothing is ever put anywhere: when a chamber moves, a tunnel fills in or a mother wanders off, they notice and walk. The page looks after the few hundred you can tell apart (`src/field.js`). The rest live in textures on the graphics card, where a shader moves everybody one step each frame by the same rules (`src/dust.js`). `node test/motion.mjs mid 6 evolve` follows every one of them and reports the largest step anyone took, anything that slid sideways, and anything that appeared or vanished at full size.
+
+Every upgrade shows. A level is a new shape every so often (`RANKS` in `src/bugs.js`), faster creatures walk faster, twins leave pairs of eggs round their chamber, a hatchery is a brood cell, an expansion is a mound on the border, and ancestry and mutations mark the egg.
 
 ## Parts that open one at a time
 
@@ -87,10 +94,10 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/parts.js` | The parts that open one at a time |
 | `src/scenery.js` | Everything on the ground that is not the swarm |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
-| `src/bugs.js` | Every creature and the marks of each strain, drawn from a few shapes |
-| `src/colony.js` | The nest: chambers and paths that make room for each other |
-| `src/dust.js` | The crowd: up to a million bugs, drawn and moved entirely on the graphics card |
-| `src/field.js` | The swarm: how it moves, eats and grows |
+| `src/bugs.js` | Every creature, how it changes with its level, and the marks of each strain |
+| `src/colony.js` | The nest: a family tree of chambers, tunnels and side galleries |
+| `src/dust.js` | The crowd: up to a million bugs, moved and drawn on the graphics card |
+| `src/field.js` | The swarm: who goes where, how they walk, and what they eat |
 | `src/camera.js` | Zooming and looking around |
 | `src/app.js`, `src/style.css` | The totals, the eggs and the Hive drawer |
 

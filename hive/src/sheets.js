@@ -20,7 +20,10 @@ Object.assign(App.prototype, {
   setting() {
     const P = this.R.P, s = P.s, st = this.R.st, now = P.now(), has = k => P.has(k), f = this.field, halls = has('chamber') ? s.rooms.map(r => ({ k: r.k, by: r.by })) : [], nexus = +this.unit('nexus').count() || 0, first = this.owned('drone') ? 'drone' : null; if (nexus && first) halls.push({ k: 'nexus', by: first, n: nexus });
     const log = this.R.land(), next = BURIED[s.dug], from = s.dug ? BURIED[s.dug - 1].at : 0, rv = s.rival, g = s.giant;
+    if (!st.founded) { const d = +new Date(this.g.session && this.g.session.state && this.g.session.state.date && this.g.session.state.date.started); st.founded = d > 1e12 && d < now ? d : now; }
     f.extra = {
+      hatch: +this.g.upgrade('hatchery').count() || 0, mounds: +this.g.upgrade('expansion').count() || 0, bands: +this.g.upgrade('achievementbonus').count() || 0, spots: ['hatchery', 'bat', 'clone', 'swarmwarp', 'rush', 'each', 'freq', 'nexus', 'army', 'meat'].filter(k => +(this.g.upgrade('mutate' + k) || { count: () => 0 }).count() > 0).length, cocoons: (c => c > 0 ? clamp(c / (c + (+this.unit('larva').count() || 1)), 0.08, 0.6) : 0)(+this.unit('cocoon').count() || 0),
+      hours: Math.max(0, now - st.founded) / 36e5, world: st.trips,
       night: has('night') ? (this._night != null ? this._night : nightAt(this.g.now)) : 0, ground: has('ground') ? st.trips % 6 : 0, rings: has('rings') ? st.days : 0, dug: has('buried') ? s.dug : 0, buried: has('buried') ? s.dug + (next ? clamp((log - from) / (next.at - from) * 2 - 1, 0, 0.6) : 0) : 0, sleeper: has('sleeper') ? s.shown : 0,
       rival: has('rival') && rv ? { side: rv.side, line: rv.line, skin: `${ARMY[clamp(ARMY.filter(n => this.owned(n)).length - 1, 0, 9)]}~${rv.strain}` } : null, giant: has('giant') && g ? { bug: g.bug, side: g.side, wide: g.wide, will: g.will, part: clamp((now - g.from) / (g.to - g.from), 0, 1) } : null,
       pale: has('pale') && s.pale && !s.pale.seen ? s.pale : null, halls, guest: has('guest') && s.guest ? GUESTS[s.guest.k].bug : null, strays: has('hidden') ? Object.keys(s.strays) : [], queen: has('matriarch') && s.queen ? { scars: s.queen.scars } : null, season: has('season') ? Math.floor(now / 6048e5) % 4 : null, close: has('close'),
@@ -29,9 +32,28 @@ Object.assign(App.prototype, {
     if (this.hum) this.hum.tune(this.R.far(), g || this.replay ? 1 : 0);
   },
 
-  // ---- energy: a button at the top of the main screen, and everything it leads to
+  // ---- what you are saving up for, in a row under your larvae and territory: a nexus and its energy, and the two
+  // upgrades that bring more larvae. All three are the same button: a picture, a few words, and how far along it is.
+  perkList() {
+    const make = (face, tap) => { const i = h('i'), t = h('span'), d = h('u', { hidden: true }), c = this.pic(face, 24), b = h('button', { class: 'perk', hidden: true, onclick: tap }, i, c, t, d); return { b, i, t, d }; }, e = make('moth', () => this.powerSheet()); this.powerB = e.b; this.powerI = e.i; this.powerT = e.t; this.powerD = e.d;
+    this.more = { hatchery: make('@hatchery', () => this.expand('hatchery')), expansion: make('@mound', () => this.expand('expansion')) }; return [this.more.hatchery.b, this.more.expansion.b, e.b];
+  },
+  paintMore() {
+    for (const n in this.more) { const p = this.g.upgrade(n), r = this.more[n], can = p.isVisible() && p.isCostMet(), part = can ? 1 : p.isVisible() ? this.part(p.totalCost()) : 0, on = p.isVisible() && !this.R.hushed(n) && (p.count().greaterThan(0) || part > 0.1); show(r.b, on); if (!on) continue; const k = can ? this.D.max(1, this.R.easyCount(p)) : null, one = !k || k.equals(1), word = n === 'hatchery' ? (one ? 'hatchery' : 'hatcheries') : one ? 'expansion' : 'expansions'; say(r.t, can ? `+${this.num(k)} ${word}` : `${cap1(word)} ${Math.floor(part * 100)}%`); r.i.style.width = `${Math.round(clamp(part, 0, 1) * 100)}%`; r.b.classList.toggle('full', can); }
+  },
+  // ready: buy it there and then. Not yet: say what it is for.
+  expand(n) {
+    const p = this.g.upgrade(n); if (!p.isCostMet()) { this.larvaSheet(); return; } const k = this.D.max(1, this.R.easyCount(p)), was = p.count(); this.do(() => this.cmd.buyUpgrade({ upgrade: p, num: k })); const got = p.count().minus(was); if (got.lessThan(1)) return;
+    const [q, per] = this.rate(this.unit('larva').velocity(), {}); this.toast(`+${this.num(got)} ${n === 'hatchery' ? (got.equals(1) ? 'hatchery' : 'hatcheries') : got.equals(1) ? 'expansion' : 'expansions'}`, ['Undo', () => this.undo()], 5000, `Larvae now come at ${this.clean(q)} ${this.a(per)}`);
+  },
+  larvaSheet() {
+    const now = h('p'), rows = h('div'); this.sheet('More larvae', now, h('p', { text: 'Hatcheries each bring the same number again, and cost meat. Expansions make all of them 10% faster, and cost territory. You can see both on the ground: a brood cell by your larvae for a hatchery, a mound on your border for an expansion.' }), rows);
+    const live = this.live = () => { const [q, per] = this.rate(this.unit('larva').velocity(), {}); say(now, `Everything hatches from larvae. Yours come at ${this.clean(q)} ${this.a(per)}.`); this.place(rows, ['hatchery', 'expansion', 'achievementbonus'].map(n => this.g.upgrade(n)).filter(p => p.isVisible()).map(p => this.upgradeRow(p, 'larva:'))); }; live();
+  },
+
+  // ---- energy, and everything it leads to
   paintPower() {
-    const e = this.unit('energy'), next = this.nextNexus(), on = this.owned('nexus') || (next && (next.isVisible() || this.R.many('meat', 1e10))); show(this.powerB, on); if (!on) return; const have = this.owned('nexus'), cap = e.capValue(); let part = 0, text;
+    this.paintMore(); const e = this.unit('energy'), next = this.nextNexus(), on = this.owned('nexus') || (next && (next.isVisible() || this.R.many('meat', 1e10))); show(this.powerB, on); if (!on) return; const have = this.owned('nexus'), cap = e.capValue(); let part = 0, text;
     if (have) { part = cap ? +e.count().dividedBy(cap) || 0 : 0; text = `${this.num(e.count())} energy`; } else { const can = next.isVisible() && next.isCostMet(); part = can ? 1 : next.isVisible() ? this.part(next.totalCost()) : 0; text = can ? 'Nexus ready' : part ? `Nexus ${Math.floor(part * 100)}%` : 'Nexus'; }
     const buy = next && next.isVisible() && next.isCostMet(), spell = have && this.spells().some(p => p.isCostMet()); say(this.powerT, text); this.powerI.style.width = `${Math.round(clamp(part, 0, 1) * 100)}%`; show(this.powerD, buy); this.powerB.classList.toggle('full', !!spell && part > 0.98);
   },
@@ -114,9 +136,9 @@ Object.assign(App.prototype, {
 
   // ---- ways of looking
   follow(n) { const f = this.field, l = f.bugs.filter(b => b.g.name === n && !b.dying); this.dialog.close(); if (this.isOpen) this.drawer(false); if (!l.length) { this.toast('They are too small to follow from here. Zoom in on their chamber instead.'); return; } f.watch(l[Math.floor(Math.random() * l.length)]); },
-  doing(b) { const g = b.g, p = this.makes(g.name); if (b.guest) return 'It has just hatched.'; if (b.role === 'patrol') return 'It is walking the border.'; if (b.role === 'hunt' && this.field.raid) return 'It is off to eat something.'; if (b.role === 'forage') return b.full ? 'It is carrying something home.' : 'It is out looking for food.'; if (b.role === 'walk') return b.out ? `It is on its way to the ${p === 'meat' ? 'meat' : p ? this.plural(p) : 'border'}.` : 'It is on its way back.'; if (b.role === 'roam') return b.to && this.unit(b.to) ? `It is visiting the ${this.plural(b.to)}.` : 'It is wandering about.'; return 'It is at home.'; },
+  doing(b) { const g = b.g, p = this.makes(g.name); if (b.guest) return 'It has just hatched.'; if (b.role === 'patrol') return 'It is walking the border.'; if (b.role === 'hunt' && this.field.raid) return 'It is off to eat something.'; if (b.role === 'forage') return b.full ? 'It is carrying something home.' : 'It is out looking for food.'; const up = CHAIN.concat(ARMY).find(q => this.makes(q) === g.name && this.owned(q)), hers = up && this.unit(up).unittype.label; if (b.role === 'new') return 'It has just hatched, and is on its way home.'; if (b.role === 'walk') return b.f < 1 ? (hers ? `It is taking something to its ${hers}.` : 'It is on its way to the egg.') : 'It is on its way back.'; if (b.role === 'court' && hers) return `It is keeping its ${hers} company.`; if (b.role === 'visit') return `It is looking in on its ${this.plural(p)}.`; if (b.role === 'roam') return 'It is wandering about.'; if (b.role === 'leave') return 'It is going back to the egg.'; return 'It is at home.'; },
   still(on) { document.body.classList.toggle('still', on); this.dialog.close(); this.drawer(false); if (on) { this.toast('Tap anywhere to come back', null, 2600); this.unpeek(); } },
-  turnSide(on) { this.field.side = on; keep('side', on ? '1' : null); this.field.settled = false; this.field.colony.rooms.clear(); this.sample(); },
+  turnSide(on) { this.field.side = on; keep('side', on ? '1' : null); this.field.remember(); this.field.settled = false; this.sample(); },
   sound(on) { if (!this.hum) this.hum = new Hum(); this.hum.set(on); keep('sound', on ? '1' : null); },
 
   // ---- the switchboard: every part, on or off

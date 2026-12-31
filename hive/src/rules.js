@@ -203,7 +203,7 @@ class Rules {
     this.change(() => {
       if (!extra.isZero()) g.unit('mutagen')._addCount(extra);
       const st = this.st; if (keep && this.keepable().includes(keep)) st.memory[keep] = (st.memory[keep] || 0) + 1;
-      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, offer: null, drafts: 1, earned: 0 });
+      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, founded: Date.now(), offer: null, drafts: 1, earned: 0 });
     });
     return w;
   }
@@ -240,7 +240,14 @@ class Rules {
     return Math.min(...u.cost.map(c => CHAIN.includes(c.unit.name) || ARMY.includes(c.unit.name) ? 0.2 : c.unit.name === 'meat' ? 0.5 : 1));
   }
   easyCount(u) { return u.maxCostMet(this.easyShare(u)).floor(); }
-  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !/empower$/.test(u.name) && !this.easyCount(u).lessThan(1)); }
+  // Silenced upgrades are left out of Evolve and of automatic buying. They can still be bought in the Hive.
+  // Twins can be silenced for older creatures only: the main screen's three newest and two newest soldiers keep theirs.
+  recent(n) { const own = l => l.filter(k => this.owned(k)); return own(CHAIN).slice(-3).includes(n) || own(ARMY).slice(-2).includes(n); }
+  twins() { const v = (this.st.hush || {}).twins; return v === 'old' || v === 'all' ? v : ''; }
+  hushed(name) { const q = this.st.hush || {}, one = q[name], v = this.twins(); return typeof one === 'boolean' ? one : !!v && /twin$/.test(name) && (v === 'all' || !this.recent(this.g.upgrade(name).unit.name)); }
+  setTwins(v) { this.change(() => { const q = { ...this.st.hush }; for (const k in q) if (/twin$/.test(k)) delete q[k]; if (v) q.twins = v; else delete q.twins; this.st.hush = q; }); }
+  setHush(name, on) { this.change(() => { const q = { ...this.st.hush }; delete q[name]; this.st.hush = q; if (this.hushed(name) !== on) q[name] = on; }); }
+  easyUpgrades() { return this.g.availableAutobuyUpgrades().filter(u => u.cost.length && !this.hushed(u.name) && !/empower$/.test(u.name) && !this.easyCount(u).lessThan(1)); }
 
   // ---- automatic hatching: every 8 seconds, with a fifth of what you can afford
   canInstinct(n) { return !!this.st.instinct[n] || this.g.unit(n).count().greaterThanOrEqualTo(100); }
