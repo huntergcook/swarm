@@ -1,0 +1,15 @@
+{
+  "name": "Swarm to Scale",
+  "short_name": "Swarm",
+  "description": "An idle game about a growing swarm. Check in, hatch, evolve, leave it to grow.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2b632",
+  "theme_color": "#f2b632",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

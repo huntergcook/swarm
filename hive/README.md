@@ -38,6 +38,18 @@ There is one bug on screen for each one in the swarm until the ground fills up. 
 
 The original engine runs unmodified from `../swarmsim-coffee`. New rules are a layer on top of it in `src/rules.js`.
 
+## Parts that open one at a time
+
+Everything below opens by itself, never two within five hours, and can be switched off under **Menu, Parts**. The rules are in `src/parts.js`, the pictures in `src/scenery.js`, the pages in `src/sheets.js`. Deleting a part from `PARTS` removes it from the game.
+
+| | |
+|---|---|
+| **While you are away** | Rival colonies and their traits, expeditions, giants, buried things, seasons, blight, a diary |
+| **Shaping the swarm** | Crossbreeds, the Matriarch, special chambers and who they sit beside, guests, orders, temperament, molting |
+| **The long game** | Worlds you left, old swarms that return, harder worlds, rare insects, the pale one, relics, something under the egg |
+| **Checking in** | Goals, smarter automation, daily snapshots, one save across devices when opened in Claude |
+| **Look and sound** | Night, ground for every world, growth rings, a side view, following one insect, patterns, a low hum |
+
 ## Run it
 
 ```sh
@@ -46,6 +58,7 @@ npm install
 npm run dev     # http://localhost:8124, rebuilds when src/ changes
 npm test        # engine and rules, no browser needed
 npm run build   # dist/index.html, one file
+npm run site    # site/, the same game with a home screen icon and offline play
 ```
 
 ## Where things are
@@ -55,6 +68,9 @@ npm run build   # dist/index.html, one file
 | `engine/host.js` | Boots the original engine without its page |
 | `src/rules.js` | Finds, adaptations, worlds and automatic hatching |
 | `src/life.js` | Strains, bonds and habits |
+| `src/parts.js` | The parts that open one at a time |
+| `src/scenery.js` | Everything on the ground that is not the swarm |
+| `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature and the marks of each strain, drawn from a few shapes |
 | `src/colony.js` | The nest: chambers and paths that make room for each other |
 | `src/dust.js` | The crowd: up to a million bugs, drawn and moved entirely on the graphics card |

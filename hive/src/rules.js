@@ -60,7 +60,7 @@ class Rules {
   constructor(inj, D) {
     this.g = inj.get('game'); this.s = inj.get('session'); this.root = inj.get('$rootScope');
     this.D = D; this.rand = Math.random; this.clock = 0;
-    const R = this, proto = inj.get('Unit').prototype, original = proto.stats;
+    this.P = new Parts(this); const R = this, proto = inj.get('Unit').prototype, original = proto.stats;
     proto.stats = function () {
       const cache = this.game.cache.stats; if (cache[this.name]) return cache[this.name];
       const s = original.call(this); R.apply(this.name, s); return s;
@@ -73,7 +73,13 @@ class Rules {
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k];
     return h;
   }
+  get p() { return this.P.s; }
   has(t) { return this.st.traits[t] || 0; }
+  makesOf(n) { const p = this.g.unit(n).prod[0]; return p && CHAIN.includes(p.unit.name) ? p.unit.name : null; }
+  // how much land you hold, as a power of ten. Buying expansions spends territory, but the border stays where it was.
+  land() { const t = this.g.unit('territory'); return Math.max(0, log10(this.D.max(t.count(), t.velocity().times(6 * 3600)))); }
+  // how far the swarm has come: every factor of ten, of every kind, counts once
+  far() { return CHAIN.concat(ARMY).reduce((a, n) => a + Math.max(0, log10(this.g.unit(n).count())), 0); }
   owned(n) { return !this.g.unit(n).rawCount().lessThan(1); }
   top() { for (let i = CHAIN.length - 1; i >= 0; i--) if (this.owned(CHAIN[i])) return CHAIN[i]; return 'drone'; }
   reaches(who, n) {
@@ -89,7 +95,7 @@ class Rules {
     if (st.world) out.push(...((GOOD[st.world.good] || {}).fx || []), ...((BAD[st.world.bad] || {}).fx || []));
     for (const n in st.strains) for (const k of st.strains[n]) for (const [who, stat, by] of (STRAINS[k] || {}).fx || []) out.push([who === 'self' ? n : who, stat, by]);
     for (const k of this.bonds()) out.push(...(BONDS[k].fx || [])); for (const k in st.habits) out.push(...((HABITS[k] || {}).fx || []));
-    if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion)]);
+    out.push(...this.P.fx()); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion)]);
     return out;
   }
   apply(n, stats) {
@@ -99,6 +105,17 @@ class Rules {
   change(fn) { return this.g.withSave(fn); }
   many(n, count) { return this.g.unit(n).count().greaterThanOrEqualTo(count); }
   kinds() { return CHAIN.concat(ARMY).filter(n => this.owned(n)).length; }
+
+  // what hatching all you can of a kind would do to what it makes: 2.4 means 2.4 times as much a second
+  worth(n) {
+    const u = this.g.unit(n), p = u.prod[0]; if (!p || !u.cost.length || !u.isCostMet()) return null; const many = this.D.max(1, u.maxCostMet(1).floor()).times(u.twinMult()), v = p.unit.velocity(), add = many.times(u.eachProduction()[p.unit.name]); return { many, makes: p.unit.name, add, by: v.greaterThan(0) ? v.plus(add).dividedBy(v) : null };
+  }
+  // what runs out first: the ingredient that decides how many you can hatch, or keeps you from hatching one
+  limit(n) {
+    let low = null; for (const c of this.g.unit(n).eachCost()) { const have = c.unit.count(), of = have.dividedBy(c.val); if (!low || of.lessThan(low.of)) low = { n: c.unit.name, of, have, need: c.val }; } return low && { ...low, short: low.of.lessThan(1) };
+  }
+  // the soldier that brings in the most territory for the meat and larvae you have right now
+  bestSoldier() { let best = null, top = null; for (const n of ARMY) { const u = this.g.unit(n); if (!u.isVisible() || !u.isBuyButtonVisible()) continue; const w = this.worth(n); if (w && (!top || w.add.greaterThan(top))) { top = w.add; best = n; } } return best; }
 
   // ---- strains: every upgrade bought for a creature is a level, and at certain levels it changes
   level(n) { return 1 + this.g.unit(n).upgrades.list.reduce((a, p) => /(prod|twin|empower)$/.test(p.name) ? a + (+p.count() || 0) : a, 0); }
@@ -111,7 +128,7 @@ class Rules {
   }
   become(n, k) {
     const st = this.st; if (!this.ripe().includes(n) || !this.offerFor(n).includes(k)) return false;
-    this.change(() => { st.strains[n] = this.strains(n).concat(k); delete st.choice[n]; st.seen.strains[k] = 1; }); return true;
+    this.change(() => { st.strains[n] = this.strains(n).concat(k); this.P.lean('curious', 4); delete st.choice[n]; st.seen.strains[k] = 1; }); return true;
   }
   // how many kinds carry each strain
   lines(st = this.st) { const c = {}; for (const n in st.strains) for (const k of st.strains[n]) c[k] = (c[k] || 0) + 1; return c; }
@@ -130,13 +147,14 @@ class Rules {
     const st = this.st, now = this.g.now.getTime(), day = this.g.now.toDateString(); if (st.day !== day) { st.day = day; st.days++; }
     if (now - (this.told || 0) < 40000) return null; const up = this.bonds(), k = up.find(b => !st.awake[b]); for (const b in st.awake) if (!up.includes(b)) delete st.awake[b];
     if (k) { const first = !st.seen.bonds[k]; this.told = now; this.change(() => { st.awake[k] = st.seen.bonds[k] = 1; if (first) st.unread++; }); return { kind: 'bond', first, ...BONDS[k] }; }
+    const said = this.p.say.shift(); if (said) { this.told = now; return { kind: 'part', first: true, ...said }; }
     const h = Object.keys(HABITS).find(q => !st.habits[q] && HABITS[q].is(this)); if (h) { this.told = now; this.change(() => { st.habits[h] = 1; st.unread++; }); return { kind: 'habit', first: true, ...HABITS[h] }; } return null;
   }
   // something nobody has found yet, to wonder about; a new one every day
   hint() {
     const st = this.st, l = [...Object.keys(BONDS).filter(k => !st.seen.bonds[k]).map(k => BONDS[k]), ...Object.keys(HABITS).filter(k => !st.habits[k]).map(k => HABITS[k])]; return l.length ? l[(st.days * 7 + 3) % l.length].hint : '';
   }
-  found() { const st = this.st, n = o => Object.keys(o).length; return [n(st.seen.strains) + n(st.seen.bonds) + n(st.habits), n(STRAINS) + n(BONDS) + n(HABITS)]; }
+  found() { const st = this.st, n = o => Object.keys(o).length; return [n(st.seen.strains) + n(st.seen.bonds) + n(st.habits) + n(this.p.strays), n(STRAINS) + n(RARE) + n(BONDS) + n(HABITS) + n(STRAYS)]; }
 
   // ---- adaptations: one at a million meat, then one for every thousandfold after that
   grow() {
@@ -171,17 +189,19 @@ class Rules {
     });
     return st.worlds;
   }
+  // the usual three, and one with rules of its own once that has opened
+  choices() { const l = this.worlds().slice(), st = this.st; if (this.P.has('dare')) { const d = DARES[st.trips % DARES.length]; if (!st.dared || st.dared.dare !== d.id) st.dared = { name: this.worldName(), dare: d.id, bonus: 1.2 }; l.push(st.dared); } return l; }
   // keep: one adaptation the swarm will remember in every world after this one
   keepable() { return Object.keys(this.st.traits).filter(k => TRAITS[k] && (this.st.memory[k] || 0) < TRAITS[k].max); }
   ascend(i, commands, keep) {
-    const g = this.g, w = this.worlds()[i];
+    const g = this.g, w = this.choices()[i], from = this.st.world;
     if (!g.unit('energy').count().greaterThanOrEqualTo(g.ascendCost())) throw new Error('We require more resources');
     const extra = g.unit('premutagen').count().times(w.bonus).floor();
-    commands.ascend({ game: g });
+    this.P.left(from); commands.ascend({ game: g });
     this.change(() => {
       if (!extra.isZero()) g.unit('mutagen')._addCount(extra);
       const st = this.st; if (keep && this.keepable().includes(keep)) st.memory[keep] = (st.memory[keep] || 0) + 1;
-      Object.assign(st, { world: w, worlds: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, offer: null, drafts: 1, earned: 0 });
+      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, offer: null, drafts: 1, earned: 0 });
     });
     return w;
   }
@@ -190,7 +210,7 @@ class Rules {
   // visits a day miss nothing. Each is worth an hour of whatever it turns out to be.
   findMax() { return FIND_MAX + (this.st.habits.sleep ? 1 : 0); }
   findEvery() { return this.bonds().includes('road') ? FIND_EVERY * 0.75 : FIND_EVERY; }
-  findWorth() { const st = this.st; let k = 1; for (const n in st.strains) for (const s of st.strains[n]) k += (STRAINS[s] || {}).find || 0; for (const h in st.habits) k += (HABITS[h] || {}).find || 0; return k; }
+  findWorth() { const st = this.st; let k = 1; for (const n in st.strains) for (const s of st.strains[n]) k += (STRAINS[s] || {}).find || 0; for (const h in st.habits) k += (HABITS[h] || {}).find || 0; return k + this.P.find(); }
   scout() {
     const st = this.st, now = this.g.now.getTime(), every = this.findEvery(), max = this.findMax(); if (!st.scouted) st.scouted = now - every + 180e3; // the first comes after three minutes
     if (st.finds >= max || !this.owned('drone')) { st.scouted = Math.max(st.scouted, now - every + 180e3); if (st.finds >= max) st.scouted = now; return 0; }
@@ -205,7 +225,7 @@ class Rules {
       if (kind === 'meat') { got = D.max(200, hour('meat')); for (const n of CHAIN) if (this.owned(n)) { const v = hour(n); if (v.greaterThan(0)) g.unit(n)._addCount(v); } g.unit('meat')._addCount(got); }
       else if (kind === 'energy') { const e = g.unit('energy'), room = e.capValue() ? D.max(0, e.capValue().minus(e.count())) : new D(1e9); got = D.min(room, D.max(20, hour('energy'))); e._addCount(got); }
       else { got = D.max(kind === 'larva' ? 30 : 20, hour(kind)); g.unit(kind)._addCount(got); }
-      st.finds -= 1; st.opened += 1;
+      st.finds -= 1; st.opened += 1; this.P.lean('curious', 5);
     });
     return { kind, got };
   }
@@ -227,10 +247,11 @@ class Rules {
   act() {
     const g = this.g, st = this.st, done = [], tell = (c) => this.root.$emit('command', { quiet: true, elapsed: g.elapsedStartMillis(), ...c });
     for (const n in st.instinct) {
-      const u = g.unit(n); if (!u || !u.isVisible() || !u.isBuyButtonVisible() || u.maxCostMet(0.2).lessThan(1)) continue;
-      const b = u.buyMax(0.2); tell({ name: 'buyMaxUnit', unitname: n, num: b.num, twinnum: b.twinnum, percent: 0.2 }); done.push(n);
+      const u = g.unit(n); if (!u || !u.isVisible() || !u.isBuyButtonVisible() || u.maxCostMet(1).lessThan(1)) continue;
+      const k = this.P.budget(u.eachCost()); if (!k || u.maxCostMet(k).lessThan(1)) continue; const b = u.buyMax(k); tell({ name: 'buyMaxUnit', unitname: n, num: b.num, twinnum: b.twinnum, percent: k }); done.push(n);
     }
     if (st.auto) for (const u of this.easyUpgrades()) {
+      if (!this.P.budget(u.totalCost())) continue;
       try { const num = u.buy(this.easyCount(u)); tell({ name: 'buyMaxUpgrade', upgradename: u.name, num }); done.push(u.name); } catch (e) { }
     }
     return done;

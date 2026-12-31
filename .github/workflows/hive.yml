@@ -21,8 +21,7 @@ jobs:
           cache-dependency-path: hive/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: npm run build
-      - run: mkdir site && cp dist/index.html site/
+      - run: npm run site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: hive/site

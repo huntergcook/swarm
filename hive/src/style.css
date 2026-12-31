@@ -13,11 +13,11 @@ h2, h3, p { margin: 0; }
 /* the swarm */
 .stage { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .field { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
-.hud { position: absolute; inset: 0 0 auto; padding: 14px 16px 0; display: grid; grid-template-columns: 1fr auto; pointer-events: none; }
+.hud { position: absolute; inset: 0 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px 0; display: grid; grid-template-columns: 1fr auto; pointer-events: none; }
 .hud button { pointer-events: auto; }
 .have b { display: block; font-size: clamp(40px, 11vw, 60px); font-weight: 800; font-stretch: 80%; line-height: 0.95; letter-spacing: -0.025em; }
 .have span { font-weight: 600; font-size: 16px; }
-.stats { grid-column: 1 / -1; font-weight: 600; font-size: 14.5px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0 14px; }
+.stats { font-weight: 600; font-size: 14.5px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0 14px; }
 .stats > button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 0; margin: -3px 0; font-weight: 600; }
 .keys { display: flex; gap: 8px; align-self: start; }
 .ask i { position: absolute; right: -1px; top: -1px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2.5px var(--ink); }
@@ -62,11 +62,14 @@ h2, h3, p { margin: 0; }
 .tip p { margin-top: 4px; }
 .tip p:first-of-type { font-weight: 650; }
 .tip p + p { color: rgb(255 255 255 / .8); }
+.tip p:last-child { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgb(255 255 255 / .22); }
 .lay, .info { display: block; width: 100%; }
 .info { padding-bottom: 4px; }
 .egg .info b { display: table; margin: 0 auto 1px; border-bottom: 1.5px dotted; }
 .egg em { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); font-style: normal; font-weight: 750; font-size: 13px; font-stretch: 85%; line-height: 20px; padding: 0 7px; border-radius: 10px; background: var(--ground); box-shadow: 0 0 0 2px var(--ink); white-space: nowrap; }
 .egg.can em { background: #fff; }
+.egg em { display: inline-flex; align-items: center; gap: 3px; padding-left: 4px; }
+.egg em canvas { width: 16px; height: 16px; margin: 0; }
 .egg b { display: block; font-weight: 700; font-size: 13px; font-stretch: 76%; letter-spacing: -.01em; white-space: nowrap; }
 .egg span { display: block; font-weight: 800; font-size: 16px; font-stretch: 85%; }
 .egg small { display: none; }
@@ -110,6 +113,42 @@ h2, h3, p { margin: 0; }
 .notes i { width: 9px; height: 9px; border-radius: 50%; background: var(--ground); box-shadow: 0 0 0 1.5px var(--ink); }
 .title.slow.on { animation-duration: 6.5s; }
 .title .words { font-size: clamp(38px, 10vw, 74px); }
+.title.slow span { display: block; max-width: 350px; margin: 0 auto; padding: 0 14px; text-wrap: balance; }
+
+/* energy, at the top of the main screen */
+.power { grid-column: 2; grid-row: 2; justify-self: end; margin-top: 8px; position: relative; display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 14px 0 7px; border-radius: 19px; background: #fff; color: var(--ink); font-weight: 700; font-size: 15px; font-stretch: 90%; }
+.power i { position: absolute; inset: 0 auto 0 0; background: var(--ground); opacity: .5; border-radius: 19px; }
+.power canvas, .power span { position: relative; }
+.power u { position: absolute; right: -2px; top: -2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--ink); }
+.power.full { box-shadow: 0 0 0 3px var(--ink); }
+.stats { grid-column: 1; }
+/* the best soldier to hatch */
+.egg strong { font-style: normal; position: absolute; left: -9px; top: 26px; font-weight: 800; font-size: 11.5px; font-stretch: 80%; line-height: 17px; padding: 0 5px; border-radius: 9px; background: #fff; box-shadow: 0 0 0 2px var(--ink); }
+.egg.best i { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); }
+.who .deal { display: inline-block; font-size: 12px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 9px; background: var(--ink); color: #fff; white-space: nowrap; vertical-align: 2px; }
+.sheet .worth { color: var(--ink); font-weight: 600; font-size: 15px; }
+/* the swarm: now, diary, worlds */
+.sheet > .seg { margin: 12px 0 4px; }
+.sheet .part .seg { margin-top: 8px; }
+.part .acts { margin: 8px 0 4px; }
+.part .gauge { margin-top: 8px; }
+.diary h4 { font-size: 14px; font-weight: 650; color: var(--soft); margin: 18px 0 2px; }
+.sheet .diary p { color: var(--ink); margin-top: 4px; }
+.sheet .diary .whisper { font-style: italic; opacity: .75; }
+.worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px; margin-top: 10px; }
+.worlds figure { margin: 0; }
+.worlds canvas { width: 100%; aspect-ratio: 1; border-radius: 14px; display: block; }
+.worlds b, .worlds span { display: block; font-size: 14px; line-height: 1.3; }
+.worlds span { color: var(--soft); }
+.switch { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.switch > span { flex: 1; }
+.switch b { display: block; font-size: 16px; }
+.switch span span { display: block; color: var(--soft); font-size: 14px; line-height: 1.35; }
+.switch.later b { color: var(--soft); }
+.switch input { width: 24px; height: 24px; flex: none; accent-color: var(--ink); }
+/* nothing but the swarm */
+.hud, .foot, .find, .core { transition: opacity .3s; }
+.still .hud, .still .foot, .still .find, .still .core, .still .look { opacity: 0 !important; visibility: hidden; pointer-events: none; }
 
 /* explanations */
 .intro { display: flex; align-items: center; gap: 16px; margin: 8px 0 4px; }
@@ -117,6 +156,8 @@ h2, h3, p { margin: 0; }
 .needs > div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 7px 0; font-size: 15.5px; }
 .needs span:first-child { font-weight: 600; }
 .needs span:nth-child(2) { color: var(--soft); }
+.needs .first span { color: var(--ink); font-weight: 700; }
+.needs .first i b { background: repeating-linear-gradient(-45deg, var(--ink) 0 5px, var(--soft) 5px 10px); }
 .needs i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--quiet); overflow: hidden; }
 .needs i b { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
 .sheet .acts { margin: 12px 0 8px; }

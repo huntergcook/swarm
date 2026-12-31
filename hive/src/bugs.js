@@ -111,7 +111,7 @@ function drawBug(x, name, walk, ink, pale) {
   if (b.crown) { const [n, r, s] = b.crown; for (let i = 0; i < n; i++) blob(Math.cos(i / n * TAU) * r, Math.sin(i / n * TAU) * r, s, s); }
   if (b.maw) { const r = b.maw; x.beginPath(); x.moveTo(0.46, -r * 0.95); x.quadraticCurveTo(0.14, 0, 0.46, r * 0.95); x.lineTo(0.36, r * 0.5); x.lineTo(0.42, r * 0.28); x.lineTo(0.3, 0); x.lineTo(0.42, -r * 0.28); x.lineTo(0.36, -r * 0.5); x.closePath(); x.fill(); }
   // a second mark on the same insect goes on its shoulders instead of its back, and round ones wear theirs behind the eyes
-  let back = 0; for (const m of marks) if (OVER[m]) { const [cx, rx, ry] = b.body[0], one = b.body.length === 1, seg = i => one ? [cx + rx * (i ? 0.3 : -0.48), rx * 0.48, ry * 0.5] : b.body[i ? b.body.length - 1 : 0]; OVER[m](x, b, walk, ink, pale, BACKS.includes(m) ? seg(back++) : null); }
+  let back = 0; for (const m of marks) if (OVER[m]) { const [cx, rx, ry] = b.body[0], one = b.body.length === 1, seg = i => one ? [cx + rx * (i ? 0.3 : -0.48), rx * 0.48, ry * 0.5] : b.body[i ? b.body.length - 1 : 0]; OVER[m](x, b, walk, ink, pale, BACKS.includes(m) ? seg(back++) : null); } else if (/^scars\d/.test(m)) OVER.scars(x, b, walk, ink, pale, null, +m.slice(5));
   x.fillStyle = x.strokeStyle = pale;
   for (const [ex, ey, r] of b.eyes || []) mirror(s => blob(ex, s * ey, r, r));
   for (const [ex, ey, r] of b.big || []) { x.fillStyle = pale; blob(ex, ey, r, r); x.fillStyle = ink; blob(ex + r * 0.22, ey, r * 0.48, r * 0.48); x.fillStyle = pale; blob(ex + r * 0.36, ey - r * 0.16, r * 0.13, r * 0.13); }

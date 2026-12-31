@@ -11,8 +11,8 @@ class Colony {
   // wants: { name, area (ground its crowd needs), makes, army }; lx, ly: half the land; nest: radius kept clear round the egg
   // at once: skip the oozing, for a nest that was already there when the page opened
   update(dt, wants, lx, ly, nest, atOnce) {
-    this.t += dt; this.nest = nest; this.lx = lx; this.ly = ly; const { rooms } = this, names = new Set(wants.map(w => w.name)), gap = Math.max(5, Math.min(lx, ly) * 0.055 * Math.min(1, 9 / (wants.length + 1)));
-    const free = Math.PI * lx * ly * 0.93 - Math.PI * nest * nest, all = wants.reduce((a, w) => a + w.area, 0), k = Math.sqrt(Math.min(1, free * 0.7 / Math.max(1, all)));
+    this.t += dt; this.nest = nest; this.lx = lx; this.ly = ly; const roof = this.side; const { rooms } = this, names = new Set(wants.map(w => w.name)), gap = Math.max(5, Math.min(lx, ly) * 0.055 * Math.min(1, 9 / (wants.length + 1)));
+    const free = (roof != null ? 2 * lx * (ly - roof) : Math.PI * lx * ly) * 0.93 - Math.PI * nest * nest, all = wants.reduce((a, w) => a + w.area, 0), k = Math.sqrt(Math.min(1, free * 0.7 / Math.max(1, all)));
     const most = Math.min(Math.min(lx, ly) * 0.74, (Math.max(lx, ly) * 0.97 - nest) * 0.72); // no chamber so wide that it buries the egg
     const full = Math.min(1, Math.max(0, all / free * 2.2 - 0.5));
     for (const w of wants) {
@@ -41,7 +41,7 @@ class Colony {
       }
       for (const c of list) {
         const d = Math.hypot(c.x, c.y) || 0.01, near = nest + c.r + gap; if (d < near) { const p = (near - d) * 0.25 * f; c.x += c.x / d * p; c.y += c.y / d * p; }
-        const ex = Math.max(8, lx * 0.95 - c.r), ey = Math.max(8, ly * 0.95 - c.r), e = Math.hypot(c.x / ex, c.y / ey); if (e > 1) { const p = Math.min(1, 0.3 * f); c.x += (c.x / e - c.x) * p; c.y += (c.y / e - c.y) * p; }
+        const ex = Math.max(8, lx * 0.95 - c.r), ey = Math.max(8, ly * 0.95 - c.r), e = roof != null ? 0 : Math.hypot(c.x / ex, c.y / ey); if (roof != null) { const k = 0.3 * f, top = roof + c.r + gap * (c.army ? 1 : 2.4); if (c.y < top) c.y += (top - c.y) * k; if (c.y > ey) c.y += (ey - c.y) * k; if (Math.abs(c.x) > ex) c.x += (Math.sign(c.x) * ex - c.x) * k; if (c.army) c.y += (top - c.y) * 0.02 * f; } if (e > 1) { const p = Math.min(1, 0.3 * f); c.x += (c.x / e - c.x) * p; c.y += (c.y / e - c.y) * p; }
       }
     }
     // chambers ooze, they never jump; and once things fit, they lie still
@@ -51,7 +51,7 @@ class Colony {
 
   // where this chamber's path ends, and the bend that keeps it clear of the egg
   tread(c, gap) {
-    const mate = !c.army && this.rooms.get(c.makes); let ex, ey; if (mate) { ex = mate.x; ey = mate.y; } else if (c.army) { const a = Math.atan2(c.y / this.ly, c.x / this.lx); ex = Math.cos(a) * this.lx; ey = Math.sin(a) * this.ly; } else { ex = -this.nest * 0.72; ey = 0; }
+    const mate = !c.army && this.rooms.get(c.makes); let ex, ey; if (mate) { ex = mate.x; ey = mate.y; } else if (c.army && this.side != null) { ex = c.x * 1.06; ey = this.side; } else if (c.army) { const a = Math.atan2(c.y / this.ly, c.x / this.lx); ex = Math.cos(a) * this.lx; ey = Math.sin(a) * this.ly; } else { ex = -this.nest * 0.72; ey = 0; }
     const mx = (c.x + ex) / 2, my = (c.y + ey) / 2, dx = ex - c.x, dy = ey - c.y, len = Math.hypot(dx, dy) || 1, bend = Math.sin(c.seed * 3) * 0.16; let qx = mx - dy * bend, qy = my + dx * bend;
     if (mate) { const d = Math.hypot(mx, my) || 1, keep = this.nest + gap; if (d < keep) { const out = (keep - d) * 2.1; qx = mx + mx / d * out; qy = my + my / d * out; } }
     const f = c.qx === undefined ? 1 : 0.08; c.qx = f === 1 ? qx : c.qx + (qx - c.qx) * f; c.qy = f === 1 ? qy : c.qy + (qy - c.qy) * f; c.ex = ex; c.ey = ey; c.len = Math.hypot(c.qx - c.x, c.qy - c.y) + Math.hypot(ex - c.qx, ey - c.qy);

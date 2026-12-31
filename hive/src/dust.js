@@ -17,6 +17,8 @@ uniform vec4 uLand;       // the border: half width, half height, and whether th
 uniform vec3 uCam;        // the point in the middle of the screen, and the zoom
 uniform vec2 uView, uHome, uGuard;
 uniform float uT, uDpr, uSize, uBox, uFront, uFade, uCarry, uEgg, uCount, uPack, uMark;
+uniform vec3 uDent;       // where a rival pushes the border in: angle, depth
+uniform vec4 uForm;       // a shape the crowd makes: which one, how far along, how large
 uniform int uFirst;
 out vec3 vH; out float vWhite, vLoad, vTone, vMark;
 
@@ -30,8 +32,8 @@ vec2 lane(vec2 a, vec2 c, vec2 b, float t, vec4 s, float speed, float wide) {
 vec2 place(float t, vec4 s, float id) {
   float ph = s.y * 6.28318, way = s.z < .84 ? 1. : -1., quick = .6 + .8 * fract(s.z * 3.7), pace = (13. + uSize * 1.3) * quick; vec2 p;
   if (uLand.z > 0. && s.w >= .14 && s.w < .66) { // soldiers, round the border
-    float b = ph + way * t * pace * .9 / max(uLand.x, 1.), R = 1. + .05 * sin(b * 5. + uT * .2) + .03 * sin(b * 9. - uT * .13);
-    p = uHome + vec2(cos(b), sin(b)) * uLand.xy * R + (vec2(s.x, fract(s.z * 11.3)) - .5) * (5. + uSize * 1.5);
+    float b = ph + way * t * pace * .9 / max(uLand.x, 1.), q = atan(sin(b - uDent.x), cos(b - uDent.x)) / .42, R = 1. + .05 * sin(b * 5. + uT * .2) + .03 * sin(b * 9. - uT * .13) - uDent.y * exp(-q * q);
+    p = uLand.z > 1.5 ? uHome + vec2(cos(b) * uLand.x * 1.12, uLand.w - fract(s.z * 11.3) * (5. + uSize * 1.4)) : uHome + vec2(cos(b), sin(b)) * uLand.xy * R + (vec2(s.x, fract(s.z * 11.3)) - .5) * (5. + uSize * 1.5);
   } else if (s.w >= .14 && s.w < .4) p = lane(uRoom.xy, uPath.xy, uPath.zw, t, s, pace * 1.7, 5. + uSize * 1.4); // walkers, along the path
   else { // the rest mill about in their chamber
     float r = uRoom.z * sqrt(s.x) * (.88 + .12 * fract(s.w * 5.31)), a = ph + way * t * pace / (r + 9.); r *= 1. + .07 * sin(3. * a + uRoom.w) + .05 * sin(5. * a - uRoom.w * 2.);
@@ -44,6 +46,15 @@ vec2 place(float t, vec4 s, float id) {
   }
   if (s.w < .07) { float b = ph * 3. + way * t * 1.3; p = mix(p, uRaid.xy + uRaid.z * (.2 + 1.15 * sqrt(s.x)) * vec2(cos(b), sin(b)), ease(uRaid.w * 1.7 - s.y * .7)); }
   else if (s.w < .14 && uLand.z < .5) { vec4 T = uTrail[int(min((s.w - .07) * 42.8, 2.))]; p = mix(p, lane(uHome, (uHome + T.xy) * .5, T.xy, t, s, 34. + uSize * 2.5, 4. + uSize), ease(T.z * 1.7 - s.x * .7)); }
+  if (uForm.y > 0.) { // now and then everyone joins in
+    float u = fract(s.x * 3.17 + s.z), v = s.y, a = u * 6.28318 + t * .06, r = uForm.z; vec2 f;
+    if (uForm.x < .5) f = vec2(cos(a), sin(a)) * r * (.86 + .14 * v);                                                   // a ring
+    else if (uForm.x < 1.5) { float w = u * 15.7; f = vec2(cos(w + t * .25), sin(w + t * .25)) * r * (.12 + .88 * u) + (v - .5) * r * .1; }   // a spiral
+    else if (uForm.x < 2.5) { f = v < .45 ? vec2(cos(a), sin(a) * .5) * r * (.94 + .06 * s.w) : vec2(cos(a), sin(a)) * r * .3 * sqrt(s.w); }  // an eye
+    else if (uForm.x < 3.5) f = vec2((u * 2. - 1.) * r * 1.1, sin(u * 12.6 + t * .8) * r * .28 + (floor(v * 3.) - 1.) * r * .42);              // three waves
+    else { float k = 1. - .5 * abs(cos(a * 2.5)); f = vec2(cos(a), sin(a)) * r * k * (.8 + .2 * v); }                                         // a star
+    p = mix(p, uHome + f, ease(uForm.y * 1.9 - s.w * .9));
+  }
   if (uHand.w > 0.) { float b = ph + way * t * .5; p = mix(p, uHand.xy + uHand.z * sqrt(s.x) * vec2(cos(b), sin(b)), ease(uHand.w * 1.8 - fract(s.z * 7.13) * .8)); }
   return p;
 }
@@ -53,6 +64,7 @@ void main() {
   // the newest grow in where they stand, or run out from the egg if they were just hatched
   float born = clamp((uFront - id) / (uFront * .3 + 50.), 0., 1.), o = mix(1., 1. - (1. - born) * (1. - born), uEgg); if (born < 1.) d = mix(p - uHome, d, mix(1., born * born, uEgg)); p = mix(uHome, p, o);
   vec2 c = p - uHome; float far = max(length(c), 1.), w = exp(-pow((far - uRing.x) / uRing.y, 2.)); p += c / far * w * uRing.z;
+  if (dot(d, d) < 1e-7) d = vec2(cos(s.y * 6.28318 + uT * .2), sin(s.y * 6.28318 + uT * .2)); // standing still, but still facing somewhere
   float l = max(length(d), 1e-5), scale = uFade * min(1., born * 6.);
   vH = vec3(d / l, floor(fract(uT * (13. + uSize * 1.3) * .75 / max(uSize, .6) + s.y * 7.) * 4.)); vWhite = w * uRing.w; vTone = fract(s.z * 19.7 + s.x * 5.1);
   // insects too small to show the marks of their strain still catch the light
@@ -137,10 +149,10 @@ class Dust {
       const size = f.seen(g), fade = 1 - clamp((size - 210) / 90, 0, 1); if (fade <= 0) continue; const n = Math.min(Math.floor(g.dust), this.seeds); if (first + n > this.seeds) first = 0;
       const k = size >= 7 ? this.kind(g.skin, size * f.dpr > 90) || this.kind(g.skin) || this.kinds.get(g.skin) || this.kinds.get(g.name) : null, p = this.programs[k ? 0 : 1], u = p.u, box = k ? 1.7 : 1.5, c = f.colony.room(g.name);
       if (last !== p) {
-        last = p; gl.useProgram(p.P); gl.uniform4fv(u.uTrail, f.lines); gl.uniform4f(u.uRaid, f.hunt.x, f.hunt.y, f.hunt.r, f.hunt.k); gl.uniform4f(u.uHand, hand.x, hand.y, hand.r, hand.k); gl.uniform2f(u.uView, f.w, f.h); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform3f(u.uCam, f.cam.x, f.cam.y, z); gl.uniform2f(u.uGuard, W / (W + guard * 2), H / (H + guard * 2)); gl.uniform1f(u.uT, f.t); gl.uniform1f(u.uDpr, f.dpr);
+        last = p; gl.useProgram(p.P); gl.uniform4fv(u.uTrail, f.lines); gl.uniform4f(u.uRaid, f.hunt.x, f.hunt.y, f.hunt.r, f.hunt.k); gl.uniform4f(u.uHand, hand.x, hand.y, hand.r, hand.k); gl.uniform2f(u.uView, f.w, f.h); gl.uniform2f(u.uHome, f.hx, f.hy); gl.uniform3f(u.uDent, f.extra.rival ? f.extra.rival.side : 0, f.side ? 0 : f.dent(), 0); gl.uniform4f(u.uForm, f.form ? f.form.shape : 0, f.form ? f.form.k : 0, Math.min(f.landX, f.landY) * 0.82, 0); gl.uniform3f(u.uCam, f.cam.x, f.cam.y, z); gl.uniform2f(u.uGuard, W / (W + guard * 2), H / (H + guard * 2)); gl.uniform1f(u.uT, f.t); gl.uniform1f(u.uDpr, f.dpr);
         gl.uniform4f(u.uRing, wave ? wave.r : -999, wave ? wave.w : 1, wave ? wave.push : 0, wave ? wave.white : 0); gl.uniform3fv(u.uGround, f.floorRGB());
       }
-      gl.uniform4f(u.uRoom, f.hx + c.x, f.hy + c.y, c.r, c.seed); gl.uniform4f(u.uPath, f.hx + c.qx, f.hy + c.qy, f.hx + c.ex, f.hy + c.ey); gl.uniform4f(u.uLand, f.landX, f.landY, g.army ? 1 : 0, 0); gl.uniform1f(u.uCarry, g.makes === 'meat' ? 1 : 0); gl.uniform1f(u.uFade, fade);
+      gl.uniform4f(u.uRoom, f.hx + c.x, f.hy + c.y, c.r, c.seed); gl.uniform4f(u.uPath, f.hx + c.qx, f.hy + c.qy, f.hx + c.ex, f.hy + c.ey); gl.uniform4f(u.uLand, f.landX, f.landY, g.army ? f.side ? 2 : 1 : 0, f.side ? f.surface() : 0); gl.uniform1f(u.uCarry, g.makes === 'meat' ? 1 : 0); gl.uniform1f(u.uFade, fade);
       gl.uniform4fv(u.uSalt, this.salt(g.name)); gl.uniform1f(u.uSize, size / z); gl.uniform1f(u.uBox, box); gl.uniform1f(u.uPx, box * size * f.dpr); gl.uniform1f(u.uGain, 1 + clamp((20 - size * f.dpr) / 24, 0, 0.5)); gl.uniform1f(u.uHalo, k ? 2.6 * clamp((size - 6) / 5, 0, 1) : 0.6 * clamp((box * size * f.dpr - 3.5) / 5, 0, 1)); gl.uniform1f(u.uCount, n); gl.uniform1f(u.uMark, /~lantern/.test(g.skin) ? 0.3 : /~(?!guard)/.test(g.skin) ? 0.08 : 0); gl.uniform1f(u.uPack, g.army ? 0 : clamp((g.size - 4) / 4, 0, 1)); gl.uniform1f(u.uFront, g.front); gl.uniform1i(u.uFirst, first);
 gl.uniform1f(u.uEgg, g.hatch > 0 || f.flood ? 1 : 0);
       if (k) gl.bindTexture(gl.TEXTURE_2D, k.tex); gl.drawArrays(gl.POINTS, first, n); this.drawn += n; first = (first + n) % Math.max(1, this.seeds - 1);

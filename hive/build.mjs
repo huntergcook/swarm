@@ -4,7 +4,7 @@ import esbuild from 'esbuild'; const require = createRequire(import.meta.url), C
 const HERE = path.dirname(fileURLToPath(import.meta.url)), UP = path.join(HERE, '../swarmsim-coffee/app'), DIST = path.join(HERE, 'dist'); const rd = (...p) => fs.readFileSync(path.join(...p), 'utf8'), nm = (p) => rd(path.dirname(require.resolve(p.split('/')[0].startsWith('@') ? p : p.split('/')[0] + '/package.json')), p.split('/').slice(1).join('/'));
 const VENDOR = ['angular/angular.js', 'lodash/lodash.js', 'decimal.js/decimal.js', 'moment/moment.js', 'moment-duration-format/lib/moment-duration-format.js', 'lz-string/libs/lz-string.js', 'seedrandom/seedrandom.js', 'swarm-numberformat/dist/swarm-numberformat.js'];
 const ENGINE = ['services/session', 'services/spreadsheet', 'filters/bignum', 'services/spreadsheetutil', 'services/unit', 'services/game', 'services/options', 'services/upgrade', 'services/util', 'services/effect', 'services/command', 'services/statistics', 'services/achievement', 'services/tab', 'services/seedrand', 'services/backfill', 'services/parsenumber', 'filters/moment', 'directives/cost', 'directives/description', 'directives/tutorial', 'directives/crystaltimer'];
-const VIEW = ['life', 'rules', 'bugs', 'colony', 'camera', 'dust', 'field', 'app'];
+const VIEW = ['life', 'parts', 'rules', 'bugs', 'colony', 'camera', 'dust', 'field', 'scenery', 'app', 'sheets', 'start'];
 function engine() {
   const data = rd(HERE, '../tables/src/spreadsheet/original-data.json'); const tpl = {}; for (const k of ['unit', 'upgrade']) for (const f of fs.readdirSync(path.join(UP, 'views/desc', k))) tpl[`views/desc/${k}/${f}`] = rd(UP, 'views/desc', k, f);
   return [...VENDOR.map(nm), rd(HERE, 'engine/host.js'), `angular.module('swarmSpreadsheetPreload2',[]).value('spreadsheetPreload-v0.2',${data});`, ...ENGINE.map(f => CS.compile(rd(UP, 'scripts', f + '.coffee'))), `angular.module('swarmApp').run(['$templateCache',(c)=>{const t=${JSON.stringify(tpl)};for(const k in t)c.put(k,t[k])}]);`].map(s => s + '\n;').join('\n');
@@ -28,4 +28,11 @@ async function build() {
   min = async (s, names) => (await esbuild.transform(s, { minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: !names, target: 'es2020', legalComments: 'none' })).code; const dev = process.argv.includes('--dev'); const html = page(dev ? e : await min(e, true), dev ? v : await min(v)); fs.writeFileSync(path.join(DIST, 'index.html'), html); console.log(`dist/index.html  ${(html.length / 1024).toFixed(0)} KB  in ${Date.now() - t} ms`);
 }
 await build();
+// the same page as a small site of its own: it can go on a home screen, and opens without a connection
+if (process.argv.includes('--site')) {
+  const S = path.join(HERE, 'site'), v = String(Date.now()); fs.rmSync(S, { recursive: true, force: true }); fs.mkdirSync(S); for (const f of fs.readdirSync(path.join(HERE, 'web'))) fs.copyFileSync(path.join(HERE, 'web', f), path.join(S, f));
+  const head = '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#f2b632"><meta name="apple-mobile-web-app-title" content="Swarm">';
+  fs.writeFileSync(path.join(S, 'index.html'), rd(DIST, 'index.html').replace('width=device-width,initial-scale=1"', 'width=device-width,initial-scale=1,viewport-fit=cover"').replace('</head>', () => head + '</head>').replace('</body>', () => "<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body>"));
+  fs.writeFileSync(path.join(S, 'sw.js'), rd(HERE, 'web/sw.js').replace('VERSION', v)); console.log('site/');
+}
 if (process.argv.includes('--serve')) { const port = 8124; http.createServer((q, r) => { if (q.url === '/v') { r.end(String(fs.statSync(path.join(DIST, 'index.html')).mtimeMs)); return; } r.setHeader('content-type', 'text/html'); r.end(rd(DIST, 'index.html')); }).listen(port, () => console.log(`http://localhost:${port}`)); let q = 0; for (const d of ['src', 'engine']) fs.watch(path.join(HERE, d), () => { clearTimeout(q); q = setTimeout(() => build().catch(e => console.error(e.message)), 120); }); }
