@@ -17,6 +17,7 @@ It is strictly an idle game. Nothing rewards you for keeping it open: the swarm 
 | **Eggs** | Tap a creature to hatch as many as you can afford. Undo works for 30 seconds. |
 | **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. |
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
+| **Hold or hover** | On any insect or egg: its level, what it makes, and what all of them make together. Every upgrade is a level. |
 | **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
 | **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
 

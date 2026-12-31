@@ -33,14 +33,41 @@ class Field {
     this.stock = { meat: { name: '@meat', from: 0.7, at: Math.PI, n: 0, to: 0, items: [] }, larva: { name: '@larva', from: 0.7, at: 0, n: 0, to: 0, items: [] } }; this.nest = 0; this.landX = this.landY = 0;
     this.marks = Array.from({ length: 80 }, () => ({ a: rnd(TAU), l: rnd(), s: rnd(0.6, 1.4), k: rnd() < 0.5 }));
     this.spots = [0, 1, 2].map(i => ({ a: i * 2.1 + rnd(1), r: rnd(0.8, 1), t: rnd(8, 24) }));
-    // touch the ground and the swarm comes to look. It is only for fun.
-    this.cam = new Camera(canvas, { hand: p => { this.hand = p && { x: p[0], y: p[1] }; }, release: () => { this.hand = null; } });
+    this.cam = new Camera(canvas, { press: (p, by) => this.press(p, by), drag: p => this.drag(p), stop: () => this.lift(true), release: () => this.lift() }); this.down = null; this.eyed = null; this.onLook = () => { };
   }
 
   resize(w, h, dpr, top, bottom) {
     this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = this.fv.width = W; this.cv.height = this.fv.height = H; }
     if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } const free = Math.max(150, h - top - bottom); this.hx = w / 2; this.hy = top + free / 2; this.rx = w / 2 - 14; this.ry = free / 2 - 6; this.speck = this.speck || 2.6; this.big = clamp(Math.min(w, free) * 0.14, 36, 88); this.roomy = clamp(w * h / 330000, 0.7, 2.4);
     this.cam.size(w, h); this.cam.max = this.dust.gl ? clamp(this.dust.max / (1.7 * this.big * 0.25 * dpr), 6, 20) : 14;
+  }
+
+  // ---- a finger or a mouse on the ground
+  // Hold still on an insect to read about it. Touch bare ground, or drag, and the swarm comes to look: that part is only for fun.
+  come(p) { this.hand = this.cam.closer() ? null : { x: p[0], y: p[1] }; }
+  press(p, by) {
+    const d = this.down = { p, mode: by === 'mouse' ? 'come' : 'wait' }; if (d.mode === 'come') { this.onLook(null); this.come(p); return; }
+    d.wait = setTimeout(() => { if (this.down !== d || d.mode !== 'wait') return; const it = this.at(p); d.mode = it ? 'look' : 'come'; if (it) this.onLook(it, p); else { this.onLook(null); this.come(p); } }, 330);
+  }
+  // says whether the finger is busy with something other than moving the view
+  drag(p) {
+    const d = this.down; if (!d) return false; if (d.mode === 'wait' && Math.hypot(p[0] - d.p[0], p[1] - d.p[1]) > 12) { d.mode = 'come'; this.onLook(null); }
+    if (d.mode === 'look') { const it = this.at(p); if (it) this.onLook(it, p); } else if (d.mode === 'come') this.come(p); return d.mode === 'look';
+  }
+  lift(stopped) { const d = this.down; this.down = null; this.hand = null; if (d) { clearTimeout(d.wait); if (stopped || d.mode === 'wait') this.onLook(null); else if (d.mode === 'look') this.onLook(null, null, true); } }
+  // what is at this point of the screen: { name, bug } for an insect, or the meat or the larvae
+  at([sx, sy]) {
+    const { cam } = this, x = cam.x + (sx - this.w / 2) / cam.z, y = cam.y + (sy - this.h / 2) / cam.z, dx = x - this.hx, dy = y - this.hy, d = Math.hypot(dx, dy); let best = null, near = 0;
+    for (const b of this.bugs) { const s = this.seen(b.g) / cam.z; if (s * cam.z < 13 || b.dying) continue; const q = Math.hypot(b.x - x, b.y - y) / (s * 0.5 + 5 / cam.z), k = s * (1.3 - q); if (q < 1 && k > near) { near = k; best = b; } } if (best) return { name: best.g.name, bug: best };
+    if (d < this.nest) return d > this.big * 0.6 && Math.abs(dx) > Math.abs(dy) * 0.4 ? { name: dx < 0 ? 'meat' : 'larva' } : null;
+    let room = null, in_ = 1.12; for (const c of this.colony.rooms.values()) { const q = Math.hypot(dx - c.x, dy - c.y) / c.r; if (q < in_) { in_ = q; room = c; } } if (room) return { name: room.name };
+    const rim = Math.hypot(dx / this.landX, dy / this.landY) / this.edge(Math.atan2(dy / this.landY, dx / this.landX)); if (Math.abs(rim - 1) * Math.min(this.landX, this.landY) < 12) { const l = [...this.groups.values()].filter(g => g.army).sort((a, b) => a.age - b.age); if (l.length) return { name: l[l.length - 1].name }; } return null;
+  }
+  // a line round whatever you are reading about
+  drawEyed(x) {
+    const e = this.eyed; if (!e) return; const z = this.cam.z, b = e.bug, c = !b && this.colony.room(e.name); x.strokeStyle = PALE; x.lineWidth = 3 / z; x.lineCap = 'round'; x.setLineDash([]);
+    if (b) { if (b.dying || b.s <= 0) { this.eyed = { name: e.name }; return; } x.beginPath(); x.arc(b.x, b.y, this.seen(b.g) / z * 0.62 + 4 / z, 0, TAU); x.stroke(); }
+    else if (c) { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * TAU, r = this.colony.wall(c, a) * 1.05 + 4 / z; x.lineTo(this.hx + c.x + Math.cos(a) * r, this.hy + c.y + Math.sin(a) * r); } x.stroke(); }
   }
 
   // ---- what the game tells the swarm
@@ -271,7 +298,7 @@ class Field {
     this.drawNest();
     let egged = false; for (const g of groups) { if (!egged && g.size > this.big * 0.2) { this.drawEgg(); egged = true; } this.drawGroup(g, by.get(g)); } if (!egged) this.drawEgg();
 
-    this.base(x); x.fillStyle = PALE; for (const b of this.bits) { x.beginPath(); x.arc(b.x, b.y, b.r * (b.home ? 1 : 1 - b.t / 0.8), 0, TAU); x.fill(); }
+    this.base(x); this.drawEyed(x); x.fillStyle = PALE; for (const b of this.bits) { x.beginPath(); x.arc(b.x, b.y, b.r * (b.home ? 1 : 1 - b.t / 0.8), 0, TAU); x.fill(); }
     x.strokeStyle = PALE; for (const r of this.rings) { x.globalAlpha = clamp(1 - r.r / Math.max(w, h), 0, 1); x.lineWidth = 5 / z; x.beginPath(); x.arc(r.x, r.y, r.r, 0, TAU); x.stroke(); } x.globalAlpha = 1;
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.textAlign = 'center'; x.lineJoin = 'round'; x.strokeStyle = PALE; x.fillStyle = INK; this.drawNames();
     for (const p of this.pops) { const k = p.t / 2.2, y = clamp(p.y, 130, h - 170) - 46 * (1 - Math.pow(1 - k, 3)), px = clamp(p.x, 84, w - 84); x.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1; x.font = '750 21px "Swarm Sans", sans-serif'; x.lineWidth = 6; x.strokeText(p.text, px, y); x.fillText(p.text, px, y); } x.globalAlpha = 1;

@@ -7,13 +7,13 @@ class Camera {
     const at = e => { const b = surface.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     surface.addEventListener('wheel', e => { e.preventDefault(); const [sx, sy] = at(e); this.to(this.zTo * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * (e.ctrlKey ? 0.012 : 0.0022)), sx, sy); }, { passive: false });
     surface.addEventListener('pointerdown', e => {
-      surface.setPointerCapture(e.pointerId); const p = at(e); this.fingers.set(e.pointerId, p); far = 0; if (this.fingers.size > 1) { this.on.hand(null); return; }
-      if (e.timeStamp - tapAt < 320 && Math.hypot(p[0] - tapX, p[1] - tapY) < 28) { tapAt = 0; this.on.hand(null); this.to(this.zTo > 1.6 ? 1 : 5, ...p); return; } tapAt = e.timeStamp; [tapX, tapY] = p; if (!this.closer()) this.on.hand(p);
+      surface.setPointerCapture(e.pointerId); const p = at(e); this.fingers.set(e.pointerId, p); far = 0; if (this.fingers.size > 1) { this.on.stop(); return; }
+      if (e.timeStamp - tapAt < 320 && Math.hypot(p[0] - tapX, p[1] - tapY) < 28) { tapAt = 0; this.on.stop(); this.to(this.zTo > 1.6 ? 1 : 5, ...p); return; } tapAt = e.timeStamp; [tapX, tapY] = p; this.on.press(p, e.pointerType);
     });
     surface.addEventListener('pointermove', e => {
       const was = this.fingers.get(e.pointerId); if (!was) return; const p = at(e), others = [...this.fingers].filter(([id]) => id !== e.pointerId); this.fingers.set(e.pointerId, p); far += Math.hypot(p[0] - was[0], p[1] - was[1]);
       if (others.length) { const o = others[0][1], a = Math.hypot(was[0] - o[0], was[1] - o[1]), b = Math.hypot(p[0] - o[0], p[1] - o[1]); this.pan((p[0] - was[0]) / 2, (p[1] - was[1]) / 2); if (a > 8) this.to(this.zTo * b / a, (p[0] + o[0]) / 2, (p[1] + o[1]) / 2, true); }
-      else if (this.closer()) this.pan(p[0] - was[0], p[1] - was[1]); else this.on.hand(p);
+      else if (!this.on.drag(p) && this.closer()) this.pan(p[0] - was[0], p[1] - was[1]);
     });
     const up = e => { this.fingers.delete(e.pointerId); if (!this.fingers.size) this.on.release(); }; surface.addEventListener('pointerup', up); surface.addEventListener('pointercancel', up);
   }
