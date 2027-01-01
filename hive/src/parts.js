@@ -156,19 +156,20 @@ class Parts {
   }
 
   // ---- what all of it does to the numbers
-  fx() {
-    const R = this.R, st = R.st, s = this.s, out = [], add = l => { for (const f of l || []) out.push(f); }, hour = (R.when || R.g.now).getHours(), now = this.now();
-    const double = this.has('season') ? this.season().good : []; for (const n in st.strains) { const l = st.strains[n], cross = this.has('hybrid') && l.length > 1; for (const k of l) for (const [who, stat, by] of (STRAINS[k] || RARE[k] || {}).fx || []) { const w = who === 'self' ? n : who === 'below' ? R.makesOf(n) : who; if (!w) continue; if (!STRAINS[k]) out.push([w, stat, by]); if (double.includes(k)) out.push([w, stat, by]); if (cross && by > 0) out.push([w, stat, Math.sqrt(by)]); } }
-    if (this.has('orders')) add((ORDERS[s.order] || {}).fx);
-    if (this.has('temper')) { const m = this.mood(); if (m.by && TEMPERS[m.k].is[1]) out.push([...TEMPERS[m.k].is, 1 + m.by]); }
-    if (this.has('chamber')) for (const c of s.rooms) if (CHAMBERS[c.k]) { add(CHAMBERS[c.k].fx); out.push([c.by, ...CHAMBERS[c.k].beside]); }
-    if (this.has('guest') && s.guest && GUESTS[s.guest.k]) add(GUESTS[s.guest.k].fx(this, hour, (now - s.guest.at) / DAY));
-    if (this.has('relic')) for (const k of s.relics) add((RELICS[k] || {}).fx);
-    if (this.has('rival')) for (const k in s.trophies) if ((DOMAIN[k] || [])[1]) out.push([...DOMAIN[k], 1 + 0.1 * s.trophies[k]]);
-    if (this.has('buried') && s.dug) out.push(['chain', 'prod', 1 + 0.03 * s.dug]); if (this.has('giant') && s.lessons) out.push(['chain', 'prod', 1 + 0.05 * s.lessons]);
-    if (this.has('blight') && s.blight) out.push([s.blight.n, 'prod', 0.7]); if (this.has('hidden')) for (const k in s.strays) out.push(['chain', 'prod', 1.05]); if (this.has('pale') && s.pales) out.push(['chain', 'prod', 1 + 0.1 * s.pales]);
-    if (this.has('matriarch') && s.queen) for (const i of s.queen.traits) { const q = ROYAL[i]; if (q && q.is) for (const w of q.is[0] === 'all' ? ['chain', 'army'] : [q.is[0]]) out.push([w, q.is[1], q.is[2]]); }
-    if (st.world && st.world.dare) add((DARES.find(d => d.id === st.world.dare) || {}).fx); if (s.ages) out.push(['chain', 'prod', Math.pow(3, s.ages)]); return out;
+  // tell: with the name of whatever brings it as a fourth entry
+  fx(tell) {
+    const R = this.R, st = R.st, s = this.s, out = [], put = (f, name) => out.push(tell ? [f[0], f[1], f[2], name] : f), add = (l, name) => { for (const f of l || []) put(f, name); }, hour = (R.when || R.g.now).getHours(), now = this.now();
+    const double = this.has('season') ? this.season().good : []; for (const n in st.strains) { const l = st.strains[n], cross = this.has('hybrid') && l.length > 1; for (const k of l) for (const [who, stat, by] of (STRAINS[k] || RARE[k] || {}).fx || []) { const w = who === 'self' ? n : who === 'below' ? R.makesOf(n) : who; if (!w) continue; if (!STRAINS[k]) put([w, stat, by], `${RARE[k].n} strain`); if (double.includes(k)) put([w, stat, by], `Season: ${this.season().n}`); if (cross && by > 0) put([w, stat, Math.sqrt(by)], 'Crossed strains'); } }
+    if (this.has('orders')) add((ORDERS[s.order] || {}).fx, `Orders: ${(ORDERS[s.order] || ORDERS.none).n}`);
+    if (this.has('temper')) { const m = this.mood(); if (m.by && TEMPERS[m.k].is[1]) put([...TEMPERS[m.k].is, 1 + m.by], `Temperament: ${TEMPERS[m.k].n}`); }
+    if (this.has('chamber')) for (const c of s.rooms) if (CHAMBERS[c.k]) { add(CHAMBERS[c.k].fx, CHAMBERS[c.k].n); put([c.by, ...CHAMBERS[c.k].beside], CHAMBERS[c.k].n); }
+    if (this.has('guest') && s.guest && GUESTS[s.guest.k]) add(GUESTS[s.guest.k].fx(this, hour, (now - s.guest.at) / DAY), `Guests: ${GUESTS[s.guest.k].n}`);
+    if (this.has('relic')) for (const k of s.relics) add((RELICS[k] || {}).fx, `Relic: ${(RELICS[k] || {}).n}`);
+    if (this.has('rival')) for (const k in s.trophies) if ((DOMAIN[k] || [])[1]) put([...DOMAIN[k], 1 + 0.1 * s.trophies[k]], 'Learned from rivals');
+    if (this.has('buried') && s.dug) put(['chain', 'prod', 1 + 0.03 * s.dug], 'Buried things'); if (this.has('giant') && s.lessons) put(['chain', 'prod', 1 + 0.05 * s.lessons], 'Giants you followed');
+    if (this.has('blight') && s.blight) put([s.blight.n, 'prod', 0.7], 'Blight'); if (this.has('hidden')) for (const k in s.strays) put(['chain', 'prod', 1.05], 'Strays you took in'); if (this.has('pale') && s.pales) put(['chain', 'prod', 1 + 0.1 * s.pales], 'The pale one');
+    if (this.has('matriarch') && s.queen) for (const i of s.queen.traits) { const q = ROYAL[i]; if (q && q.is) for (const w of q.is[0] === 'all' ? ['chain', 'army'] : [q.is[0]]) put([w, q.is[1], q.is[2]], 'Your matriarch'); }
+    if (st.world && st.world.dare) add((DARES.find(d => d.id === st.world.dare) || {}).fx, 'This world'); if (s.ages) put(['chain', 'prod', Math.pow(3, s.ages)], 'Ages behind you'); return out;
   }
   find() {
     const s = this.s; let k = 0; if (this.has('orders')) k += (ORDERS[s.order] || {}).find || 0; if (this.has('temper')) { const m = this.mood(); if (m.k === 'curious') k += m.by * 2; } if (this.has('chamber')) for (const c of s.rooms) k += (CHAMBERS[c.k] || {}).find || 0; if (this.has('guest') && s.guest) k += (GUESTS[s.guest.k] || {}).find || 0;

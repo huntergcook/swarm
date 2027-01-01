@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { JSDOM } from 'jsdom';
 const here = path.dirname(fileURLToPath(import.meta.url)), rd = f => fs.readFileSync(path.join(here, f), 'utf8');
-const engine = rd('../dist/engine.js'), rules = rd('../src/life.js') + rd('../src/parts.js') + rd('../src/rules.js');
+const engine = rd('../dist/engine.js'), rules = rd('../src/life.js') + rd('../src/parts.js') + rd('../src/past.js') + rd('../src/rules.js');
 function world(saved, ahead = 0) {
   const dom = new JSDOM('<!DOCTYPE html><body></body>', { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }); const w = dom.window; if (saved) w.localStorage.setItem('swarm-to-scale', saved);
   if (ahead) w.eval(`{ const D = Date; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + ${ahead}); } static now() { return D.now() + ${ahead}; } }; }`);
@@ -69,4 +69,21 @@ test('buying a lot at once comes out the same as the engine alone would have it'
 test('whatever Evolve offers, it can also buy, and automatic buying never asks for none', () => {
   const { g, R, set, close } = world(); set({ meat: '1e40', larva: '1e20', territory: '1e20', drone: '1e18', queen: '1e14', nest: '1e10', greaterqueen: '1e6', hive: 300, swarmling: '1e12', stinger: '1e9', spider: '1e6' }); g.cache.onRespec(); g.cache.onUpdate(); const l = R.easyUpgrades(); assert.ok(l.length > 8); for (const u of l) assert.ok(R.easyCount(u).greaterThanOrEqualTo(1), u.name);
   let complaints = 0; R.root.$on('assertionFailure', () => complaints++); R.st.auto = true; for (let i = 0; i < 12; i++) { g.now = new Date(g.now.getTime() + 6e5); g.cache.onUpdate(); R.act(); } assert.equal(complaints, 0); close();
+});
+test('where things come from adds up to what comes in', () => {
+  for (const o of [{ drone: 500 }, { drone: 5e4, queen: 300, nest: 20, hive: 3, swarmling: 900, stinger: 40, nexus: 3, mutagen: 500 }]) for (const secs of [60, 3600, 86400]) {
+    const { g, R, D, set, close } = world(); set({ meat: 1000, ...o }); R.st.traits = { blood: 2, drums: 1 }; g.upgrade('hatchery')._setCount(7); g.upgrade('expansion')._setCount(4); g.cache.onRespec(); g.cache.onUpdate();
+    for (const n of ['larva', 'territory', 'energy']) { const s = R.sources(n, 1); near(+s.sum, +g.unit(n).velocity(), 1e-9); if (s.list.length) near(s.list.reduce((a, q) => a + q.part, 0), 1, 1e-9); }
+    g.reify(); g.cache.onUpdate(); near(+R.sources('meat', secs).sum, +g.unit('meat')._countInSecsFromReified(new D(secs)).minus(g.unit('meat')._countInSecsFromReified(new D(0))), 1e-6);
+    for (const n of ['meat', 'larva', 'territory', 'energy']) { const q = R.named(n), u = g.unit(q.u); near(q.list.reduce((a, [, by]) => a * +by, 1), (+u.stats().prod || 1) * (n === 'larva' ? 1 + +(u.stats().base || 0) : 1), 0.006); } close();
+  }
+});
+test('the past: every ten seconds, a drop at once, older moments further apart, never more than a few hundred, and it survives a reload', () => {
+  const { w, g, R, set, close } = world(); set({ meat: 1e6, larva: 500 }); const t0 = g.now.getTime(), at = s => { g.now = new Date(t0 + s * 1e3); }; R.when = null; for (let s = 0; s < 40; s += 2) { at(s); R.past.note(); } const n = R.past.l.length; assert.ok(n >= 4 && n <= 5, String(n));
+  g.unit('meat').reify?.(); set({ meat: 1e3 }); at(42); R.past.note(); assert.equal(R.past.l.length, n + 1, 'spending shows at once'); for (let s = 50; s < 864e3; s += s < 3e4 || s > 861e3 ? 10 : 600) { at(s); R.past.note(); } const l = R.past.l; assert.ok(l.length < 700, `${l.length} moments`); for (let i = 1; i < l.length; i++) assert.ok(l[i][0] > l[i - 1][0]);
+  const line = R.past.line('meat', false, 6e5); assert.ok(line.length > 8 && line[0][0] <= t0 + 864e6 - 6e5 + 7e5, `${line.length} in the last ten minutes`); R.past.keep(); const kept = JSON.parse(w.localStorage.getItem('swarm-to-scale:past')); assert.equal(kept.l.length, l.length); R.past.l = null; assert.equal(R.past.open().length, l.length); R.st.trips++; assert.equal(R.past.open().length, 0, 'a new world starts a new line'); close();
+});
+test('casting as often as the energy allows is the same as casting one by one', () => {
+  const run = many => { const a = world(); a.set({ nexus: 5, energy: 30000, drone: 1e6, queen: 1e3, larva: 1e4, swarmling: 1e4, meat: 1e9 }); a.g.cache.onRespec(); a.g.cache.onUpdate(); const p = a.g.upgrade('larvarush'), n = +p.maxCostMet().floor(); assert.ok(n > 2); if (many) a.cmd.buyMaxUpgrade({ upgrade: p, percent: 1 }); else for (let i = 0; i < n; i++) a.cmd.buyUpgrade({ upgrade: p, num: 1 }); const out = [n, +p.count(), +a.g.unit('energy').count(), +a.g.unit('larva').count()]; a.close(); return out; };
+  const a = run(true), b = run(false); assert.equal(a[1], b[1]); near(a[2], b[2], 1e-3); near(a[3], b[3], 1e-3);
 });

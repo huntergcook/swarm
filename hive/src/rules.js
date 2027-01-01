@@ -62,7 +62,7 @@ class Rules {
     this.D = D; this.rand = Math.random; this.clock = 0;
     // The engine counts the whole swarm anew before and after every purchase. When no time has passed since the last count there is nothing to count.
     const g = this.g, reify = g.reify; g.reify = function (...a) { if (this.now && this.diffMillis() === 0) { this.session.state.date.reified = this.now; this.cache.onUpdate(); } else return reify.apply(this, a); };
-    this.P = new Parts(this); const R = this, proto = inj.get('Unit').prototype, original = proto.stats;
+    this.P = new Parts(this); this.past = new Past(this); const R = this, proto = inj.get('Unit').prototype, original = proto.stats;
     proto.stats = function () {
       const cache = this.game.cache.stats; if (cache[this.name]) return cache[this.name];
       const s = original.call(this); R.apply(this.name, s); return s;
@@ -90,15 +90,29 @@ class Rules {
       || (who === 'energycap' && n === 'energy') || (who === 'top' && n === this.top());
   }
 
-  // everything currently bending the numbers
-  bonuses() {
-    const st = this.st, out = PACE.slice();
-    for (const k in st.traits) for (let i = 0; i < st.traits[k]; i++) out.push(...((TRAITS[k] || {}).fx || []));
-    if (st.world) out.push(...((GOOD[st.world.good] || {}).fx || []), ...((BAD[st.world.bad] || {}).fx || []));
-    for (const n in st.strains) for (const k of st.strains[n]) for (const [who, stat, by] of (STRAINS[k] || {}).fx || []) out.push([who === 'self' ? n : who, stat, by]);
-    for (const k of this.bonds()) out.push(...(BONDS[k].fx || [])); for (const k in st.habits) out.push(...((HABITS[k] || {}).fx || []));
-    out.push(...this.P.fx()); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion)]);
+  // everything currently bending the numbers: [who, stat, by how much], and with `tell` what it is called
+  bonuses(tell) {
+    const st = this.st, out = [], add = (fx, name) => { for (const f of fx || []) out.push(tell ? [f[0], f[1], f[2], name] : f); }; add(PACE, 'The pace of this game');
+    for (const k in st.traits) for (let i = 0; i < st.traits[k]; i++) add((TRAITS[k] || {}).fx, (TRAITS[k] || {}).n);
+    if (st.world) { add((GOOD[st.world.good] || {}).fx, 'This world'); add((BAD[st.world.bad] || {}).fx, 'This world'); }
+    for (const n in st.strains) for (const k of st.strains[n]) for (const [who, stat, by] of (STRAINS[k] || {}).fx || []) out.push([who === 'self' ? n : who, stat, by, `${(STRAINS[k] || {}).n} strain`]);
+    for (const k of this.bonds()) add(BONDS[k].fx, BONDS[k].n); for (const k in st.habits) add((HABITS[k] || {}).fx, (HABITS[k] || {}).n);
+    out.push(...this.P.fx(tell)); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion), TRAITS.contagion.n]);
     return out;
+  }
+  // ---- where things come from
+  // Who brings in meat, larvae, territory or energy, and how much each of them will have brought in this many seconds from now if nothing is
+  // changed. Only drones gather meat, but most of tomorrow's will be gathered by drones that are not born yet: that share belongs to whoever makes them.
+  sources(n, secs = 1) {
+    const g = this.g, D = this.D, out = []; if (n === 'meat') { let each = new D(1), t = new D(1); CHAIN.forEach((c, i) => { const u = g.unit(c), to = i ? CHAIN[i - 1] : 'meat'; each = each.times(u.eachProduction()[to] || 0); t = t.times(secs).dividedBy(i + 1); const v = u.count().floor().times(each).times(t); if (v.greaterThan(0)) out.push({ n: c, v }); }); }
+    else for (const u of g.unitlist()) { const v = u.totalProduction()[n]; if (v && v.greaterThan(0)) out.push({ n: u.name, v: v.times(secs) }); }
+    const sum = out.reduce((a, q) => a.plus(q.v), new D(0)); for (const q of out) q.part = +q.v.dividedBy(sum) || 0; return { sum, list: out.sort((a, b) => b.part - a.part) };
+  }
+  // and what makes them faster, or slower: [name, how many times]
+  named(n) {
+    const u = this.g.unit(n === 'meat' ? 'drone' : n === 'larva' ? 'invisiblehatchery' : n === 'energy' ? 'nexus' : ARMY.slice().reverse().find(a => this.owned(a)) || 'swarmling'), D = this.D, all = new Map(), add = (name, by) => all.set(name, (all.get(name) || new D(1)).times(by)); let own = new D(1); for (const [who, stat, by, name] of this.bonuses(true)) if (stat === 'prod' && this.reaches(who, u.name)) { add(name, by); own = own.times(by); }
+    if (n === 'larva') add('Hatcheries', new D(u.stats().base || 0).plus(1)); const list = u.upgrades.list; for (const p of list) for (const e of p.effect) if (e.type.name === 'multStat' && e.stat === 'prod' && e.unit === u && p.count().greaterThan(0)) { const by = D.pow(e.val, p.count()); add(p.name === 'expansion' ? 'Expansions' : p.type.label, by); own = own.times(by); }
+    const rest = own.isZero() ? new D(1) : new D(u.stats().prod || 1).dividedBy(own); if (rest.minus(1).abs().greaterThan(0.005)) add(n === 'larva' ? 'Achievements and mutations' : 'Other upgrades', rest); return { u: u.name, list: [...all].filter(([, by]) => by.minus(1).abs().greaterThan(0.0005)).sort((a, b) => b[1].cmp(a[1])) };
   }
   apply(n, stats) {
     if (n === 'meat' || n === 'larva' || n === 'territory') return;
@@ -121,11 +135,11 @@ class Rules {
     const secs = (to - since) / 1000, had = {}, marks = new Set([to]), news = new Set(); const busy = this.st.auto || Object.keys(this.st.instinct).length > 0; let own = null;
     try { // the hours at which a bonus changes
       this.passing = true; const step = Math.max(HOUR, (to - from) / 400), sign = t => { at(t); return JSON.stringify(this.P.fx()); }; let a = from, was = null; for (let b = Math.ceil((from + 1) / step) * step; a < to; b += step) { const e = Math.min(b, to), now = sign((a + e) / 2); if (was !== null && now !== was) marks.add(a); was = now; a = e; }
-      if (secs > 90) marks.add(since); const hatch = []; if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); hatch.push(t); } }
+      if (secs > 90) { marks.add(since); for (let i = 1; i < 14; i++) marks.add(Math.round(since + (to - since) * i / 14)); } const hatch = []; if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); hatch.push(t); } }
       if (secs > 3 * 3600 && this.owned('queen')) { const n = Math.min(60, Math.floor(secs / 3600)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); news.add(t); } } // rivals, giants, guests and the rest keep to their own times
       own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const long = news.size > 0; let last = from, cost = 0, done = 0; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
       const count = () => { for (const u of g.unitlist()) if (!u.unittype.disabled && u.isVisible()) had[u.name] = u.count(); }; if (since <= from) { at(from); g.cache.onUpdate(); g.now = new Date(from); count(); }
-      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; if (t === since) count(); if (t <= since || t >= to) continue; if (news.has(t)) { at(t); this.P.pass(true); } if (!hatch.length || t < hatch[0]) continue; while (hatch.length && hatch[0] <= t) hatch.shift();
+      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; this.past.note(); if (t === since) count(); if (t <= since || t >= to) continue; if (news.has(t)) { at(t); this.P.pass(true); } if (!hatch.length || t < hatch[0]) continue; while (hatch.length && hatch[0] <= t) hatch.shift();
         // a slow machine hatches in fewer, larger steps, but never stops before the end
         const a0 = performance.now(); this.act(); cost += performance.now() - a0; done++; const afford = Math.max(2, Math.floor((1400 - cost) / (cost / done))); if (done >= 3 && hatch.length > afford) { const keep = new Set(); for (let i = 0; i < afford; i++) keep.add(hatch[Math.floor((i + 0.5) * hatch.length / afford)]); hatch.splice(0, hatch.length, ...hatch.filter(q => keep.has(q))); } }
       const say = this.p.say; if (long && say.length > 2) say.splice(0, say.length - 2); // the diary has the rest

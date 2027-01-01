@@ -27,7 +27,7 @@ void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ?
 const CROWD_FS = DUST_COMMON + `
 uniform sampler2D uMums;      // where the mothers are that you can tell apart
 uniform int uCount, uLive, uKeep, uSides, uRow, uBirth;
-uniform float uDt, uT, uSize, uPack, uN, uCarry, uQuick, uJit, uWide;
+uniform float uDt, uT, uSize, uPack, uN, uCarry, uQuick, uJit, uWide, uFlow;
 uniform vec2 uHome, uShift; // the egg, and how far the whole picture has slid
 uniform vec4 uRoom;           // where it lives: centre and radius
 uniform vec4 uWall[8];        // and how far the wall has been dug in thirty-two directions, in shares of that
@@ -80,7 +80,7 @@ void main() {
     if (uPack > .5) { float n = max(1., uN), k = float(id), e = min(1., sqrt((k + .5) / n)), g = k * 2.399963 + room.w; T = dir(g) * R * .97 * e * wall(g, room.w) + dir(w.y * TAU) * sqrt(w.x) * min(R * .8 / sqrt(n), uSize * 1.2); }
     else { float r = R * sqrt(s.x), g = s.y * TAU; T = dir(g) * r + dir(w.y * TAU) * sqrt(w.x) * min(R * .34, 9. + uSize * 2.2); float l = length(T), g2 = atan(T.y, T.x); T *= min(l, R * .97) / max(l, 1e-3) * wall(g2, room.w); }
     T += room.xy;
-    if (uSize < 4.5) { // the smallest are carried along by each other, like something poured out: they turn slowly round the room, and crowd together and thin out in waves that pass through them
+    if (uFlow > .5) { // where the room is many times wider than they are long they are carried along by each other, like something poured out: they turn slowly round the room, and crowd together and thin out in waves that pass through them
       vec2 k = sqrt(s.x) * dir(s.y * TAU) + dir(w.y * TAU) * sqrt(w.x) * min(.2, (5. + uSize * 1.5) / max(R, 1.)); float t = uT * .05 + (z.x - .5) * .16, h = room.w, a = .9 * sin(t * 3. + length(k) * 2.2 + h) + .4 * (sin(k.x * 3.1 + t * 2.3 + h) + cos(k.y * 2.7 - t * 1.7)); k = vec2(k.x * cos(a) - k.y * sin(a), k.x * sin(a) + k.y * cos(a));
       vec2 e = dir(h + t * .9), g = dir(h * 2.3 + 2. - t * .7), i = dir(h * 3.7 + 4. + t * .5); float in_ = 1. - smoothstep(.55, 1., length(k)) * .85; k += in_ * (.2 * e * sin(dot(k, e) * 3.9 + t * 4. + 1.2 * k.x) + .085 * g * sin(dot(k, g) * 6.7 - t * 5. + h + 1.6 * k.y) + .028 * i * sin(dot(k, i) * 12. + t * 6. + h * 2.));
       T = room.xy + k / max(1., length(k)) * R * (.98 - .06 * z.y * z.y) * wall(atan(k.y, k.x), 0.); hurry = 1.15; }
@@ -211,7 +211,7 @@ class Dust {
       const keep = Math.max(0, Math.min(count, n)); if (keep < count) { h.out = n < h.keep ? Math.min(h.out, 0.02) : h.out + h.owed; h.keep = n; if (h.out > 0.7) { count = h.live = keep; h.out = 0; h.keep = undefined; } } else { h.out = 0; h.keep = undefined; }
       if (!count) { h.count = 0; h.owed = 0; if (!g.dustTo) this.drop(g.name); continue; } const rows = Math.ceil(count / CROWD_W), from = h.side[h.now], into = h.side[to];
       gl.uniform1f(u.uDt, Math.min(0.12, h.owed)); h.owed = 0; gl.uniform2f(u.uShift, h.sx, h.sy); h.sx = h.sy = 0;
-      gl.uniform1ui(u.uSalt, h.salt); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uLive, h.live); gl.uniform1i(u.uKeep, keep); gl.uniform1i(u.uBirth, back || ((found || f.greet > 0) && !g.born && f.greet > 0) ? 0 : 1); gl.uniform1f(u.uN, count); gl.uniform1f(u.uSize, Math.max(f.speck, g.size)); gl.uniform1f(u.uPack, !g.army && g.size > 5 ? 1 : 0); gl.uniform1f(u.uCarry, w.carry); gl.uniform1f(u.uQuick, f.quick(g)); gl.uniform1f(u.uWide, 5 + Math.min(16, Math.sqrt(count) * 0.09)); gl.uniform4f(u.uLand, f.side ? f.span : REACH, REACH, g.army ? f.side ? 2 : 1 : 0, f.side ? f.surface() : 0);
+      gl.uniform1ui(u.uSalt, h.salt); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uLive, h.live); gl.uniform1i(u.uKeep, keep); gl.uniform1i(u.uBirth, back || ((found || f.greet > 0) && !g.born && f.greet > 0) ? 0 : 1); gl.uniform1f(u.uN, count); gl.uniform1f(u.uSize, Math.max(f.speck, g.size)); gl.uniform1f(u.uPack, !g.army && g.size > 5 ? 1 : 0); gl.uniform1f(u.uFlow, g.flow ? 1 : 0); gl.uniform1f(u.uCarry, w.carry); gl.uniform1f(u.uQuick, f.quick(g)); gl.uniform1f(u.uWide, 5 + Math.min(16, Math.sqrt(count) * 0.09)); gl.uniform4f(u.uLand, f.side ? f.span : REACH, REACH, g.army ? f.side ? 2 : 1 : 0, f.side ? f.surface() : 0);
       gl.uniform4fv(u.uRoom, w.room); gl.uniform4fv(u.uWall, w.wall); gl.uniform4fv(u.uFood, w.food); gl.uniform4fv(u.uWay, w.way); gl.uniform4fv(u.uWayK, w.wayK); gl.uniform2fv(u.uMum, w.mum); gl.uniform4fv(u.uUp, w.up); gl.uniform4fv(u.uUpWay, w.upWay); gl.uniform1i(u.uRow, w.row); gl.uniform1i(u.uSides, w.sides); if (w.sides) { gl.uniform4fv(u.uSide, w.side); gl.uniform4fv(u.uSideK, w.sideK); } gl.uniform4fv(u.uTrail, w.trail); gl.uniform4fv(u.uTrailK, w.trailK);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, from.t); gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb); gl.viewport(0, 0, CROWD_W, rows); gl.drawArrays(gl.TRIANGLES, 0, 3); h.now = to; h.live = count; h.count = count; g.born = true; this.moved += count;
       // once, make sure the card really did it: if not, the page looks after the swarm by itself

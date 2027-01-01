@@ -40,14 +40,16 @@ Object.assign(Field.prototype, {
   // the border bends in towards you while a rival is ahead, and out again as it gives way
   dent() { const r = this.extra.rival; return r ? (50 - r.line) / 50 * 0.24 : 0; },
   rivalAt() { const r = this.extra.rival, k = (r.line - 50) / 50 * 34 + this.big * 0.86; if (this.side) return [(Math.cos(r.side) > 0 ? 1 : -1) * (this.span + 10), this.surface() - this.big * 0.36]; const R = this.edge(r.side) * REACH + k; return [Math.cos(r.side) * R, Math.sin(r.side) * R]; },
+  // a giant is bigger than anything you have
+  huge() { return Math.max(this.big * 2, girth(this.tier || 0) * 1.7); },
   giantAt() { const g = this.extra.giant, t = g.part * 2 - 1, c = Math.cos(g.side), s = Math.sin(g.side), R = this.span * 1.2 + 40; if (this.side) return [(c > 0 ? 1 : -1) * t * R, this.surface() - this.big * 0.7, c > 0 ? 0 : Math.PI]; return [(c * t - s * g.wide) * R, (s * t + c * g.wide) * R, g.side]; },
   buriedAt(i) { const q = this.colony.plan && this.colony.plan.old[i]; return q ? [q.x, q.y] : [0, NEST * 1.5]; },
   paleAt() { const p = this.extra.pale, c = p && this.colony.room(p.n), g = p && this.groups.get(p.n); if (!c || !g) return null; const a = p.a + this.t * 0.02, r = c.r * p.d; return { x: this.hx + c.x + Math.cos(a) * r + Math.sin(this.t * 0.7) * g.size * 0.6, y: this.hy + c.y + Math.sin(a) * r + Math.cos(this.t * 0.53) * g.size * 0.6, a: a + 1.6 + Math.sin(this.t * 0.6), size: Math.max(g.size, this.speck), g }; },
-  surface() { return -NEST - 150; },
+  surface() { return TOP; },
   // what is under this point, other than the swarm
   oddAt(x, y) {
     const e = this.extra, z = this.cam.z, near = (q, r) => q && Math.hypot(q[0] - x, q[1] - y) < r; const p = this.paleAt(); if (p && p.size * z >= 6 && Math.hypot(p.x - x, p.y - y) < p.size * 0.6 + 7 / z) return { what: 'pale' };
-    if (e.giant && near(this.giantAt(), this.big * 0.95)) return { what: 'giant' }; if (e.rival && near(this.rivalAt(), this.big * 0.75)) return { what: 'rival' }; return null;
+    if (e.giant && near(this.giantAt(), this.huge() * 0.48)) return { what: 'giant' }; if (e.rival && near(this.rivalAt(), this.big * 0.75)) return { what: 'rival' }; return null;
   },
   deepAt(x, y) { const e = this.extra; for (let i = 0; i < (e.dug || 0); i++) { const [bx, by] = this.buriedAt(i); if (Math.hypot(bx - x, by - y) < this.big * 0.42) return { what: 'buried', i }; } return null; },
 
@@ -60,7 +62,7 @@ Object.assign(Field.prototype, {
       x.lineWidth = big * 0.07; for (let i = 2; i < n; i += 2) { const [ax, ay] = at(i / 110), [bx, by] = at((i + 0.6) / 110), l = Math.hypot(bx - ax, by - ay) || 1, u = -(by - ay) / l, v = (bx - ax) / l, w = big * 0.27 * breath; x.beginPath(); x.moveTo(ax - u * w, ay - v * w); x.quadraticCurveTo(ax + v * w * 0.5, ay - u * w * 0.5, ax + u * w, ay + v * w); x.stroke(); }
     }
     for (let i = 0; i < Math.min(9, Math.ceil(e.buried || 0)); i++) { const k = clamp(e.buried - i, 0, 1), [bx, by] = this.buriedAt(i), q = big * 0.86; x.save(); x.translate(bx, by); x.rotate(i * 1.7); x.scale(q, q); x.lineJoin = 'round'; x.globalAlpha = 0.34 * k; FOSSILS[i](x, '#0c0618', this.colour()); x.restore(); } x.globalAlpha = 1;
-    const days = Math.min(70, e.rings || 0); x.strokeStyle = dark(0.09); let r = this.nest * 1.07; for (let i = 0; i < days; i++) { if (r > NEST * 1.6) break; x.lineWidth = i % 7 === 6 ? 2 : 1; x.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * TAU, q = r * (1 + 0.012 * Math.sin(a * 4 + i * 0.4)); x.lineTo(hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.stroke(); r += Math.max(1.5, 3.2 * Math.exp(-i / 14)); }
+    const days = Math.min(70, e.rings || 0); x.strokeStyle = dark(0.09); let r = this.nest * 1.07; for (let i = 0; i < days; i++) { if (r > this.nest * 1.6) break; x.lineWidth = i % 7 === 6 ? 2 : 1; x.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * TAU, q = r * (1 + 0.012 * Math.sin(a * 4 + i * 0.4)); x.lineTo(hx + Math.cos(a) * q, hy + Math.sin(a) * q); } x.stroke(); r += Math.max(1.5, 3.2 * Math.exp(-i / 14)); }
   },
   // the floor of a special chamber
   drawHalls(x) {
@@ -85,7 +87,7 @@ Object.assign(Field.prototype, {
       const [X, Y] = this.rivalAt(), R = big * 0.34, n = Math.round(6 + 20 * (1 - e.rival.line / 100)), size = big * 0.4; x.fillStyle = this.earth(); x.beginPath(); x.arc(X, Y, big * 0.66, 0, TAU); x.fill(); x.fillStyle = PALE; x.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * TAU; x.lineTo(X + Math.cos(a) * R * (1 + 0.1 * Math.sin(a * 3 + 1)), Y + Math.sin(a) * R * (1 + 0.1 * Math.sin(a * 3 + 1))); } x.fill();
       const f = Bake.get(e.rival.skin, 48, this.dpr, PALE, INK), s = size / f.px; for (let i = 0; i < n; i++) { const way = i % 3 ? 1 : -1, a = i * 2.4 + way * t * (0.16 + 0.1 * hash(i)), r = big * (0.36 + 0.42 * hash(i, 2)) * (1 + 0.08 * Math.sin(t + i)); x.save(); x.translate(X + Math.cos(a) * r, Y + Math.sin(a) * r); x.rotate(a + way * 1.57); x.scale(s, s); f.put(x, Math.floor(t * 14 + i) & 7); x.restore(); }
     }
-    if (e.giant) { const [X, Y, a] = this.giantAt(), s = big * 2; x.save(); x.translate(X, Y); x.rotate(a + 0.05 * Math.sin(t * 0.8)); x.scale(s, s); drawBug(x, e.giant.bug, t * 1.1, PALE, this.floor()); x.restore(); if (e.giant.will === 'hunt') { x.fillStyle = this.earth(); const n = Math.round(e.giant.part * 9); for (let i = 0; i < n; i++) { const q = big * (0.05 + 0.05 * hash(i, 5)), u = (hash(i, 7) - 0.6) * big * 0.9, v = (hash(i, 8) - 0.5) * big * 0.5; x.beginPath(); x.arc(X + Math.cos(a) * u - Math.sin(a) * v, Y + Math.sin(a) * u + Math.cos(a) * v, q, 0, TAU); x.fill(); } } }
+    if (e.giant) { const [X, Y, a] = this.giantAt(), s = this.huge(); x.save(); x.translate(X, Y); x.rotate(a + 0.05 * Math.sin(t * 0.8)); x.scale(s, s); drawBug(x, e.giant.bug, t * 1.1, PALE, this.floor()); x.restore(); if (e.giant.will === 'hunt') { x.fillStyle = this.earth(); const n = Math.round(e.giant.part * 9); for (let i = 0; i < n; i++) { const q = big * (0.05 + 0.05 * hash(i, 5)), u = (hash(i, 7) - 0.6) * big * 0.9, v = (hash(i, 8) - 0.5) * big * 0.5; x.beginPath(); x.arc(X + Math.cos(a) * u - Math.sin(a) * v, Y + Math.sin(a) * u + Math.cos(a) * v, q, 0, TAU); x.fill(); } } }
     const p = this.paleAt(); if (p && p.size * this.cam.z >= 4.5) { const s = p.size; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.scale(s, s); drawBug(x, p.g.skin, t * 5, PALE, INK); x.restore(); }
   },
   // ---- weather, over everything and barely there

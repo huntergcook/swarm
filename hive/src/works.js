@@ -6,7 +6,7 @@ Object.assign(Field.prototype, {
   // ---- hands for the job
   // somebody from this room's own, if any of them can be told apart; otherwise one steps out of the crowd, and back into it afterwards
   lend(g, room, spare = 0) {
-    const free = this.bugs.filter(b => b.g === g && !b.job && !b.leave && !b.dying && !b.route && !b.guest && b.role !== 'patrol' && (!room || Math.hypot(b.x - room.x, b.y - room.y) < room.r * 1.15)); if (free.length > spare) return free[Math.floor(rnd(free.length))];
+    const free = this.bugs.filter(b => b.g === g && !b.job && !b.leave && !b.dying && !b.route && !b.guest && b.role !== 'patrol' && (!room || Math.hypot(b.x - room.x, b.y - room.y) < Math.max(room.r * 1.15, g.size))); if (free.length > spare) return free[Math.floor(rnd(free.length))];
     if (this.bugs.filter(b => b.temp).length > 26 || this.bugs.filter(b => b.g === g && !b.dying).length >= (g.count || 0)) return null; const b = this.newBug(g, Math.floor(rnd(4096))), a = rnd(TAU), d = (room ? room.r : NEST * 0.5) * 0.7 * Math.sqrt(rnd()); b.x = (room ? room.x : 0) + Math.cos(a) * d; b.y = (room ? room.y : 0) + Math.sin(a) * d; b.guest = b.temp = true; this.bugs.push(b); return b;
   },
   free(b) { const J = b.job; if (J && J.crew) J.crew.delete(b); b.job = b.st = null; b.load = false; b.wx = undefined; },
@@ -23,7 +23,9 @@ Object.assign(Field.prototype, {
     const late = [...rooms.values()].filter(c => !c.gone && c.k < 1); if (late.length > 3) { for (const c of late.slice(0, -2)) colony.finish(c); if (!this.side) this.survey(0, true); this.staleLand = this.staleDug = true; }
     const next = []; for (const c of rooms.values()) { if (c.gone) continue; const m = c.of && rooms.get(c.of); if (c.k < 1) { if (!busy(c, null) && (!c.of || (m && m.k >= 1))) next.push([0, c, null, 'tunnel']); } else { if (!busy(c, null) && colony.rest(c) > 0.8) next.push([1 + c.r / c.to, c, null, 'room']); for (const s of c.sides) if (s.may && s.k < 1 && !busy(c, s)) next.push([3 + s.len / 1e3, c, s, 'side']); } }
     next.sort((a, b) => a[0] - b[0]); for (const [, c, s, t] of next) if (this.jobs.length < 4 || (t === 'tunnel' && this.jobs.length < 6)) this.jobs.push({ t, c, s, crew: new Set(), fa: rnd(TAU) });
-    for (const J of this.jobs) { const { c, s, crew } = J; for (const b of crew) if (b.dying || b.gone || b.job !== J) crew.delete(b); const host = s || J.t === 'room' ? c : c.of && rooms.get(c.of), g = this.groups.get((host || c).name) || this.groups.get(c.name) || [...this.groups.values()].find(q => !q.odd && q.alive); if (!g) continue; const most = s ? 2 : g.size > 30 ? 3 : 7; if (crew.size < most) { const b = this.lend(g, host, g.size > 30 ? 0 : 1); if (b) this.enlist(b, J); } }
+    for (const J of this.jobs) { const { c, s, crew } = J; for (const b of crew) if (b.dying || b.gone || b.job !== J) crew.delete(b); const host = s || J.t === 'room' ? c : c.of && rooms.get(c.of), g = this.groups.get((host || c).name) || this.groups.get(c.name) || [...this.groups.values()].find(q => !q.odd && q.alive); if (!g) continue; const few = J.t === 'room' && (g.count || 0) < 5, most = s ? 2 : few ? 7 : g.size > 30 ? 3 : 7; if (crew.size < most) {
+      let b = crew.size > 2 && few ? null : this.lend(g, host, g.size > 30 ? 0 : 1); if (!b && few) { const m = c.of && rooms.get(c.of), q = this.groups.get(m ? m.name : 'drone'); if (q && q !== g) b = this.lend(q, m || null, m ? 1 : 1e9); } if (b) this.enlist(b, J); // the first of a kind cannot dig a hall alone: the small ones next door come and help
+    } }
   },
   enlist(b, J) { b.job = J; b.st = 'go'; b.tf = 1; b.leave = null; b.fa = undefined; b.in = J.t === 'room' && b.home === J.c.key ? J.c.key : null; J.crew.add(b); },
   // when it is done, whoever lives elsewhere walks back the way they came
@@ -34,7 +36,7 @@ Object.assign(Field.prototype, {
     if (J.t !== 'room') {
       const T = this.bore(J), tip = 1 - T.k; if (b.st === 'carry') { b.full = true; const [x, y] = this.beside(T, b.df, b.ds * (T.w * 0.5 + 9 + 7 * b.u)); if (there(x, y) || b.wait < -6) { b.st = 'go'; b.tf = b.df; this.puff(b); } return go(x, y, 1.15); }
       const [tx, ty] = this.beside(T, tip, 0); if (b.st === 'bite') {
-        if (there(tx, ty, near + T.w)) { if (this.side || this.ashore(tx, ty, -10)) { const by = 0.95 * heavy * dt / T.len; if (J.s) J.s.k = Math.min(1, J.s.k + by); else c.k = Math.min(1, c.k + by); } } if (b.wait < 0) { b.st = 'carry'; b.wait = 0; b.df = clamp(tip + rnd(10, 44) / T.len, 0, 1); b.ds = rnd() < 0.5 ? 1 : -1; }
+        if (there(tx, ty, near + T.w)) { if (this.side || this.ashore(tx, ty, -10)) { const by = 0.95 * heavy * Math.max(1, c.full / 80) * dt / T.len; if (J.s) J.s.k = Math.min(1, J.s.k + by); else c.k = Math.min(1, c.k + by); } } if (b.wait < 0) { b.st = 'carry'; b.wait = 0; b.df = clamp(tip + rnd(10, 44) / T.len, 0, 1); b.ds = rnd() < 0.5 ? 1 : -1; }
         const [x, y] = this.beside(T, Math.max(0, tip - 1.5 / T.len), (b.u - 0.5) * T.w * 0.7 + 1.6 * Math.sin(this.t * (6 + 3 * b.u) + b.o * 5)); return go(x + Math.cos(this.t * 5 + b.o) * 1.5, y, 0.7, { x: tx * 2 - b.x, y: ty * 2 - b.y });
       }
       const [x, y] = this.beside(T, b.tf, (b.way > 0 ? 1 : -1) * T.w * 0.18); if (there(x, y)) b.tf = Math.max(tip, b.tf - this.gait(b, 1.2) * 1.1 * dt / T.len); if (b.tf <= tip + 3 / T.len && there(tx, ty, near + 4)) { b.st = 'bite'; b.wait = rnd(1.4, 3.4); } return go(x, y, 1.3);
@@ -42,7 +44,7 @@ Object.assign(Field.prototype, {
     if (b.in !== c.key) { if (Math.hypot(b.x - c.x, b.y - c.y) < c.r) b.in = c.key; else { const T = this.bore(J), [x, y] = this.beside(T, b.tf, 0); if (there(x, y)) b.tf = Math.max(0, b.tf - this.gait(b, 1.2) * 1.1 * dt / T.len); return go(x, y, 1.3); } }
     if (b.fa === undefined) { b.fa = colony.face(c, J.fa); J.fa = b.fa; } const at = (a, d) => [c.x + Math.cos(a) * d, c.y + Math.sin(a) * d];
     if (b.st === 'carry') { b.full = true; const [x, y] = at(b.fa + (b.u - 0.5) * 0.3, colony.wall(c, b.fa) * 1.05 + 9 + 8 * b.u); if (there(x, y) || b.wait < -6) { b.st = 'go'; b.fa = undefined; this.puff(b); } return go(x, y, 1.1); }
-    const R = Math.max(2, colony.wall(c, b.fa) - size * 0.3), [x, y] = at(b.fa + 0.02 * Math.sin(this.t * (6 + 3 * b.u) + b.o * 5), R); if (b.st === 'bite') { const young = 3.2 * Math.max(0, 1 - c.r / (c.full * 0.42)) + 3 * Math.max(0, 1 - c.r / c.to); if (there(x, y, near + 4) && !colony.bite(c, b.fa, 0.5 * heavy * (1 + young) * dt)) b.fa = undefined; if (b.wait < 0) { b.st = 'carry'; b.wait = 0; } const [X, Y] = at(b.fa || 0, R + 30); return go(x, y, 0.7, { x: X, y: Y }); }
+    const R = Math.max(2, colony.wall(c, b.fa) - size * 0.3), [x, y] = at(b.fa + 0.02 * Math.sin(this.t * (6 + 3 * b.u) + b.o * 5), R); if (b.st === 'bite') { const young = 3.2 * Math.max(0, 1 - c.r / (c.full * 0.42)) + 3 * Math.max(0, 1 - c.r / c.to); if (there(x, y, near + 4) && !colony.bite(c, b.fa, 0.5 * heavy * Math.max(1, c.full / 80) * (1 + young) * dt)) b.fa = undefined; if (b.wait < 0) { b.st = 'carry'; b.wait = 0; } const [X, Y] = at(b.fa || 0, R + 30); return go(x, y, 0.7, { x: X, y: Y }); }
     if (there(x, y)) { b.st = 'bite'; b.wait = rnd(1.3, 3.2); } return go(x, y, 1.1);
   },
   puff(b) { if (b.g.size > 12) this.bit(b.x + Math.cos(b.a) * b.g.size * 0.5, b.y + Math.sin(b.a) * b.g.size * 0.5, b.a + rnd(-0.6, 0.6), rnd(10, 26), rnd(0.8, 1.8), null, true); },
