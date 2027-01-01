@@ -58,6 +58,7 @@ Everything below opens by itself, never two within five hours, and can be switch
 | | |
 |---|---|
 | **While you are away** | Rival colonies and their traits, expeditions, giants, buried things, seasons, blight, a diary |
+| **Active** | A small panel on the main screen with everything under way and everything you can set going |
 | **Shaping the swarm** | Crossbreeds, the Matriarch, special chambers and who they sit beside, guests, orders, temperament, molting |
 | **The long game** | Worlds you left, old swarms that return, harder worlds, rare insects, the pale one, relics, something under the egg |
 | **Checking in** | Goals, smarter automation, daily snapshots, one save across devices when opened in Claude |

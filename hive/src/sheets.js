@@ -91,6 +91,37 @@ Object.assign(App.prototype, {
   rivalText() { const P = this.R.P, r = P.s.rival, rate = P.push(); return [`You hold ${Math.floor(r.line)}% of the ground between you, and gain ${+rate.toFixed(1)}% an hour.`, `At this rate it gives way in ${this.soon((100 - r.line) / rate * 3600)}.`, `Its insects are ${STRAINS[r.strain].n.toLowerCase()}s. ${STRAINS[r.weak].n}s would unsettle it.`]; },
   queenText() { const q = this.R.P.s.queen, l = {}; for (const i of q.traits) l[i] = (l[i] || 0) + 1; return [`${Math.floor((this.R.P.now() - q.born) / 864e5)} days old, ${q.worlds + 1} world${q.worlds ? 's' : ''}, ${q.scars || 'no'} scar${q.scars === 1 ? '' : 's'}.`, `${Object.keys(l).map(i => `${ROYAL[i].n}${l[i] > 1 ? ` ×${l[i]}` : ''}: ${ROYAL[i].t}`).join('. ')}.`]; },
 
+  // ---- what is going on, and what you can set going, in a small panel over the hive
+  // One short line each; the ones with a choice to make open up when asked. key, picture, name, line, how far along (0 to 1), buttons, under way
+  active() {
+    const P = this.R.P, s = P.s, now = P.now(), out = [], add = (k, face, n, t, part, acts, on) => out.push({ k, face, n, t, part, acts: acts || [], on: !!on }), wide = k => this.wide === k, open = (k, n) => [[n, () => { this.wide = k; }]], shut = f => () => { this.wide = null; f(); };
+    if (P.has('giant') && s.giant) { const g = s.giant, hunt = g.will === 'hunt'; add('giant', g.bug, 'A giant', `${hunt ? 'Hunting' : 'Following'} it, ${this.span(g.to - now)} left`, (now - g.from) / (g.to - g.from), [[hunt ? 'Follow' : 'Hunt', () => P.decide(hunt ? 'learn' : 'hunt')]], true); }
+    if (P.has('goal') && s.goal) { const t = P.goalThing(), w = this.wait.goal && this.wait.goal.text; if (t) add('goal', s.goal.up ? t.unit.name : s.goal.unit, `Saving for ${s.goal.up ? t.type.label : this.name(s.goal.unit).toLowerCase()}`, w && w !== 'years' ? `Ready in ${w}` : 'Still a long way off', this.part(s.goal.up ? t.totalCost() : t.eachCost()), [['Stop', () => P.setGoal(null)]], true); }
+    if (P.has('trek')) { const e = s.trek, n = P.scouts(); if (e) add('trek', this.skin(e.n), 'Expedition', `Back in ${this.span(e.to - now)}`, (now - e.from) / (e.to - e.from), [], true); else if (n) add('trek', this.skin(n), 'Expedition', wide('trek') ? `A tenth of your ${this.plural(n)} go looking for land and relics. They all come back.` : 'Nobody is out', null, wide('trek') ? [4, 12, 24].map(q => [`${q}h`, shut(() => P.send(q))]) : open('trek', 'Send')); }
+    if (P.has('rival') && s.rival) { const r = s.rival; add('rival', `swarmling~${r.strain}`, `Rival: ${r.name}`, `You hold ${Math.floor(r.line)}%, ${this.soon((100 - r.line) / P.push() * 3600)} to go`, r.line / 100, [], true); }
+    if (P.has('blight') && s.blight) add('blight', this.skin(s.blight.n), 'Blight', `${cap1(this.plural(s.blight.n))} make 30% less`, s.blight.heal, [], true);
+    if (this.owned('nexus')) { const e = this.num(this.unit('energy').count()), l = this.spells().filter(p => p.isCostMet()).length; add('spells', 'moth', 'Spells', l ? `${e} energy, enough for ${l}` : `${e} energy, not enough yet`, null, [[l ? 'Cast' : 'See', () => this.powerSheet()]]); }
+    if (P.has('orders')) { const o = ORDERS[s.order] || ORDERS.none; add('orders', this.skin('queen'), 'Orders', wide('orders') ? o.t : o.n, null, wide('orders') ? Object.keys(ORDERS).map(k => [ORDERS[k].n, () => P.setOrder(k), (s.order || 'none') === k]) : open('orders', 'Change')); }
+    return out;
+  },
+  paintActive() {
+    const l = this.active(), n = l.filter(q => q.on).length, box = this.activeE; show(this.activeB, l.length); say(this.activeB, n ? `Active ${n}` : 'Active'); if (!l.length) this.showActive(false); if (box.hidden) return;
+    const rows = this.actives || (this.actives = new Map()), keep = l.map(q => {
+      const sign = [q.face, q.part === null, this.wide === q.k, ...q.acts.map(a => a[0] + !!a[2])].join('|'); let r = rows.get(q.k); if (!r || r.sign !== sign) {
+        const b = h('b'), t = h('span'), i = h('i'), acts = q.acts.map((a, k) => h('button', { text: a[0], ...(a[2] === undefined ? {} : { 'aria-pressed': String(a[2]) }), onclick: () => this.act(q.k, k) })); if (r) r.e.remove();
+        rows.set(q.k, r = { b, t, i, sign, e: h('div', { class: 'deed' + (this.wide === q.k ? ' many' : '') }, this.pic(q.face, 30), h('div', {}, b, t), acts.length > 0 && h('div', { class: 'acts' }, acts), q.part !== null && h('div', { class: 'far' }, i)) });
+      }
+      r.acts = q.acts; say(r.b, q.n); say(r.t, q.t); const w = `${Math.round(clamp(q.part || 0, 0, 1) * 1000) / 10}%`; if (r.w !== w) { r.w = w; r.i.style.width = w; } return r.e;
+    });
+    keep.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); }); while (box.children.length > keep.length) box.lastChild.remove();
+  },
+  // a button in the panel: the row may be rebuilt by it, so the focus is put back on that row
+  act(k, i) {
+    const r = this.actives.get(k), held = r.e.contains(document.activeElement); this.R.touch(); r.acts[i][1](); this.wait = {}; this.sample(); this.paintActive(); const e = this.actives.get(k).e; if (this.activeE.hidden || !e.isConnected) return;
+    if (this.wide === k) e.scrollIntoView({ block: 'nearest' }); if (held && !e.contains(document.activeElement)) { const b = e.querySelector('[aria-pressed=true]') || e.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
+  },
+  showActive(on) { if (this.activeE.hidden !== on) return; this.wide = null; show(this.activeE, on); this.activeB.setAttribute('aria-expanded', String(on)); if (on) { this.unpeek(); this.paintActive(); this.activeE.scrollTop = 0; } },
+
   // ---- Swarm: what is going on, what has happened, where you have been
   swarmSheet(tab = 'now') {
     const P = this.R.P, tabs = [['now', 'Now'], ['diary', 'Diary'], ...(P.has('map') || P.has('tree') || P.has('snaps') ? [['worlds', 'Worlds']] : [])], body = h('div'), seg = h('div', { class: 'seg' }, tabs.map(([k, t]) => h('button', { text: t, 'data-k': k, onclick: () => go(k) })));
