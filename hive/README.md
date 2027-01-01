@@ -2,15 +2,15 @@
 
 A fork of [Swarm Simulator](https://github.com/swarmsim/swarm) by Evan Rosson. It is the same idle game underneath, but the screen is the swarm.
 
-Black bugs crawl over one flat colour, forage and hunt by themselves. Every kind has a room of its own, wound outwards from the egg: drones first, the newest creature at the far end, soldiers in an arm to themselves. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
+Black bugs crawl over one flat colour, forage and hunt by themselves. Every kind has a room of its own, dug off the room of the one before it: drones first, then whatever hatches from them, soldiers off to one side. No two swarms dig the same nest, and every new world has another. Meat piles up on one side of the egg and larvae on the other, and the border is the territory you hold.
 
-The newest kind of creature is drawn largest and every older kind half the size of the next, so each time something bigger hatches yesterday's giants turn into ants. The land grows past the edges of the screen; drag to look around it and pinch or scroll to zoom. Close in, specks become bugs, time slows down, and rooms say who lives in them.
+Every kind of creature is a little bigger than the one before and keeps its size. Something bigger needs a bigger room, so the nest and its tunnels grow with it, and it is the view that steps back. When a room is full the ones in it squeeze up. The land grows past the edges of the screen; drag to look around it and pinch or scroll to zoom. Close in, specks become bugs, time slows down, and rooms say who lives in them.
 
 It is strictly an idle game. Nothing rewards you for keeping it open: the swarm on screen is a picture of the numbers, and touching it moves nobody.
 
 ## The map
 
-The whole nest is laid out before the first room is dug (`layout` in `src/colony.js`). Every room there will ever be, for all twenty creatures and eleven soldiers, gets a plot with ground kept free round it, a tunnel that crosses nothing, and a place on a line that winds outwards from the egg. The plan is only a plan, though: the ground stays whole until somebody digs it (`src/works.js`). A few creatures work at the tip of each tunnel and at the walls of whichever room is most cramped, bite by bite, and carry the soil out. A crowd moves in as fast as there is room for it, the border is pushed out behind the diggers, neighbours in an old nest dig through to each other, and all of it carries on while the page is closed. A path across open ground starts with one scout, wears in under those who follow, and heals once nobody uses it. Rooms never leave their plots, so nothing overlaps. Each world has another one, picked from a short list that came out well. `test/map.test.mjs` checks them all.
+The whole nest is laid out before the first room is dug (`layout` in `src/colony.js`). Every room there will ever be, for all twenty creatures and eleven soldiers, gets a plot with ground kept free round it, a tunnel that crosses nothing, and a place found by feel: each swarm has a seed, and from it a way of digging. Some lean to one side, some fork a lot, some string long tunnels, and all of them go round the boulders. The plan is only a plan, though: the ground stays whole until somebody digs it (`src/works.js`). A few creatures work at the tip of each tunnel and at the walls of whichever room is most cramped, bite by bite, and carry the soil out. A crowd moves in as fast as there is room for it, the border is pushed out behind the diggers, neighbours in an old nest dig through to each other, and all of it carries on while the page is closed. A path across open ground starts with one scout, wears in under those who follow, and heals once nobody uses it. Rooms never leave their plots, so nothing overlaps. Each world has another one, picked from a short list that came out well. `test/map.test.mjs` checks them all.
 
 ## A check-in
 
@@ -22,6 +22,8 @@ The whole nest is laid out before the first room is dug (`layout` in `src/colony
 | **Evolve** | Lists the upgrades you can afford, what each one does and what it costs. Buy them all at once or one by one. Any of them can be silenced, and twins can be offered for the newest creatures only. |
 | **Hatchery, expansion, energy** | Three buttons under your larvae and territory, each with how far along it is. |
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
+| **Meat, larvae, territory** | Point at one, or hold it, for the short of it: who brings it in and the last hour. Press it for all of it: each kind's share, how much you had and how fast it came over ten minutes to always, and what speeds it up. |
+| **Cast, Max** | Cast a spell once, or as often as your energy allows. |
 | **Hold or hover** | On any insect or egg: its level, what it makes, and what all of them make together. Every upgrade is a level. |
 | **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
 | **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
@@ -101,6 +103,7 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/parts.js` | The parts that open one at a time |
 | `src/scenery.js` | Visitors, weather and everything else that comes and goes |
 | `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, and only the squares where something was dug or pushed are painted again |
+| `src/past.js`, `src/sources.js` | What there was and how fast it came, and the pages and bubbles that show it |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature, how it changes shape tier by tier, and the marks of each strain |
 | `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |
