@@ -72,7 +72,9 @@ class Colony {
   update(dt, kinds, halls, atOnce) {
     if (!this.plan) return; const want = new Map(), last = Math.max(-1, ...kinds.filter(k => !k.army).map(k => CHAIN.indexOf(k.name))), needs = new Map(kinds.map(k => [k.name, k.need]));
     for (let i = 0; i <= last; i++) want.set('c' + i, { name: CHAIN[i], need: needs.get(CHAIN[i]) || 0 }); for (const k of kinds) if (k.army) want.set('a' + ARMY.indexOf(k.name), { name: k.name, need: k.need, army: true });
-    const biggest = last < 0 ? 0 : girth(last) * 0.24, wide = q => q.kind === 'chain' ? clamp(biggest, 14, q.w) : q.kind === 'army' ? clamp(brawn(+q.key.slice(1)) * 0.32, 11, q.w) : q.w; // a tunnel is as wide as the biggest who has to get through it
+    const biggest = last < 0 ? 0 : girth(last) * 0.24, wide = q => q.kind === 'chain' ? clamp(Math.max(biggest, girth(+q.key.slice(1)) * 0.42), 14, q.w) : q.kind === 'army' ? clamp(brawn(+q.key.slice(1)) * 0.32, 11, q.w) : q.w; // a tunnel is as wide as the biggest who has to get through it
+    // where the way to somebody's room leads through one that nobody lives in yet, that one is dug as well, as small as it gets
+    for (const k of [...want.keys()]) for (let q = this.plan.rooms.get(k); q && q.of && !want.has(q.of);) { const o = q.of, army = o[0] === 'a'; want.set(o, { name: (army ? ARMY : CHAIN)[+o.slice(1)], need: 0, army }); q = this.plan.rooms.get(o); }
     const used = new Set(); for (const h of halls) { const i = CHAIN.indexOf(h.by), spot = ['h' + i, ...(i ? [] : ['h20']), ...Array.from({ length: Math.max(0, last) }, (_, j) => 'h' + (last - j))].find(s => !used.has(s) && this.plan.rooms.has(s)); if (spot && i <= last) { used.add(spot); want.set(spot, { name: '#' + h.k, hall: h.k, need: 99 }); } }
     for (const [spot, w] of want) {
       const q = this.plan.rooms.get(spot); if (!q || (q.of && !want.has(q.of))) continue; const key = w.hall ? w.name : spot; let c = this.rooms.get(key); if (c && c.spot !== spot) { this.rooms.delete(key); c = null; }

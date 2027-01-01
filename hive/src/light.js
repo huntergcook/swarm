@@ -49,11 +49,11 @@ vec4 lit(vec2 v, vec4 h, float px, float alpha) {
 // for the crowd: one point each, as in dust.js
 const LIT_DUST = () => `#version 300 es
 precision highp float; precision mediump sampler2DArray;
-flat in vec3 vH; flat in vec4 vK; out vec4 o; uniform float uPx, uBoxOf;
+flat in vec3 vH; flat in vec4 vK; out vec4 o; uniform float uPx, uBoxOf, uAlpha;
 ${LIT_BODY}
 void main() {
   vec2 v = (gl_PointCoord - .5) * uBoxOf; if (dot(v, v) > 1.3) discard; o = lit(v, vec4(vH, vK.x), uPx, 1.); if (o.a < .004) discard;
-  if (vK.y > .5) { vec2 q = v - vH.xy * .62; float load = clamp((.15 - length(q)) * uPx, 0., 1.); o = mix(o, vec4(1.), load); }
+  if (vK.y > .5) { vec2 q = v - vH.xy * .62; float load = clamp((.15 - length(q)) * uPx, 0., 1.); o = mix(o, vec4(1.), load); } o *= uAlpha;
 }`;
 // for the few that can be told apart: a square each, painted in order
 const LIT_VS = `#version 300 es

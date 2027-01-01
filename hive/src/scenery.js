@@ -34,7 +34,10 @@ Object.assign(Field.prototype, {
   earth() { return this.shade(WILDS[this.ground]); },
   floor() { return this.side ? this.colour() : mixHex(this.earth(), INK, 0.09); }, // what has been dug out is a shade deeper than the earth around it
   groundRGB() { const c = this.colour(); return [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255); },
-  floorRGB() { const i = this.wipe && this.wipe.t < 0.4 ? this.wipe.from : this.ground, q = this.shade((this.side ? GROUNDS : WILDS)[i]), c = this.side ? q : mixHex(q, INK, 0.09); return [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255); },
+  // while a new ground spreads, what lies further out than this still has the old one under it
+  under(far) { return this.wipe && far > (this.wipe.r || 0) ? this.wipe.from : this.ground; },
+  floorOf(i) { const q = this.shade((this.side ? GROUNDS : WILDS)[i]); return this.side ? q : mixHex(q, INK, 0.09); },
+  floorRGB(far = 0) { const c = this.floorOf(this.under(far)); return [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16) / 255); },
 
   // ---- where things are
   // the border bends in towards you while a rival is ahead, and out again as it gives way

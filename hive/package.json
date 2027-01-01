@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --serve",
     "site": "node build.mjs --site",
-    "test": "node build.mjs --engine-only && node --test --test-force-exit \"test/*.test.mjs\""
+    "test": "node build.mjs --engine-only && node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
     "angular": "1.8.3",

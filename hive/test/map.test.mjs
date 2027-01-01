@@ -24,3 +24,8 @@ test('digging', () => {
   room().k = 1; for (let i = 0; i < 4000; i++) c.bite(room(), i * 0.7, 0.4); c.update(0.1, kinds, [], false); const q = room(); q.dug.forEach((d, i) => assert.ok(d <= q.to * q.form[i] + 1e-3, 'no further than planned')); assert.ok(q.r > 20 && q.r <= q.full);
   const text = c.keep(), again = new ctx2.Colony(); again.chart(1.7e12, 0, null); const away = again.recall(text); assert.ok(away > 0); again.update(0.05, kinds, [], true); const w = again.rooms.get('c0'); assert.ok(Math.abs(w.r - q.r) < 2, `found as it was left: ${w.r} for ${q.r}`); again.pass(3600); assert.ok(w.r >= q.r, 'and dug on while nobody looked');
 });
+// Soldiers may live behind the room of a creature that is yet to come, or behind soldiers nobody ever bought. They get a home all the same.
+test('a home for everybody', () => {
+  const C = ctx.CHAIN, A = ctx.ARMY, had = [C.slice(), A.slice()]; C.length = A.length = 0; for (let i = 0; i < 20; i++) C.push('C' + i); for (let i = 0; i < 11; i++) A.push('A' + i);
+  try { for (const roof of [null, TOP]) some.forEach((_, n) => { const c = new Colony(); c.chart(1.69e12 + n * 7654321987, n % 7, roof); const last = n % 20, who = [...C.slice(0, last + 1).map(name => ({ name, need: 60 })), ...A.filter((_, i) => i <= last && (n * 7 + i * 5) % 3).map(name => ({ name, army: true, need: 40 }))]; c.update(0.05, who, [], true); c.update(0.05, who, [], true); for (const k of who) { const r = c.room(k.name); assert.ok(r, `${k.name} has a room in map ${n}`); let q = r; for (let i = 0; q.of; i++) { q = c.rooms.get(q.of); assert.ok(q && q.k >= 1 && i < 40, `${k.name} can get there`); } } }); } finally { C.length = A.length = 0; C.push(...had[0]); A.push(...had[1]); }
+});

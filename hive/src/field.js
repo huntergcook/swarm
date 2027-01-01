@@ -43,7 +43,7 @@ class Field {
 
   // The ground is the same size on every screen, and only the view of it differs.
   resize(w, h, dpr, top, bottom) {
-    this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = this.fv.width = W; this.cv.height = this.fv.height = H; }
+    this.w = w; this.h = h; this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = this.fv.width = W; this.cv.height = this.fv.height = H; this.soft = null; }
     if (h - top - bottom < 250) { top *= 0.35; bottom *= 0.75; } this.open = [top, Math.max(top + 150, h - bottom)]; const free = this.open[1] - top, was = this.scale; this.scale = clamp(Math.min(w, free) * 0.14, 36, 88) / BIG; this.speck = this.speck || 2.6; this.roomy = clamp(w * h / 330000, 0.7, 2.4); this.relay = true; if (was !== this.scale) this.staleLand = this.staleDug = true;
     this.cam.max = this.dust.gl ? clamp(this.dust.max / (1.7 * 27 * dpr), 4.5, 16) * this.scale : 12; this.cam.size(w, h); this.aimed = null; this.aim();
   }
@@ -121,8 +121,8 @@ class Field {
   quick(g) { return (1 + Math.min(0.7, 0.05 * (g.fast || 0))) * (g.dash > 0 ? 1.7 : 1); }
   born(name, n) { const g = this.groups.get(name); this.egg.beat = 1; if (!g) return; g.hatch = 3; g.guests = clamp(1 + Math.round(Math.log10(Math.max(1, n))), 1, 7); }
   evolve(name, stage) { // a bigger creature: new ground, and more of it to dig
-    this.hold(); this.wipe = { from: this.ground, t: 0 }; this.staleLand = this.staleDug = this.oldGround = true; this.ground = stage % GROUNDS.length; this.egg.beat = 2; this.egg.show = 0;
-    this.wave = { r: 0, w: 60, white: 0.9 }; for (let i = 0; i < 26; i++) this.bit(this.hx, this.hy, rnd(TAU), rnd(120, 420), rnd(3, 9), null);
+    this.hold(); this.wipe = { from: this.ground, t: 0, r: 0, wait: 0 }; this.laid = false; this.staleLand = this.staleDug = this.oldGround = true; this.ground = stage % GROUNDS.length; this.egg.beat = 2; this.egg.show = 0;
+    this.wave = { r: 0, w: 60, white: 0.9, edge: true }; // along the edge of the new ground for (let i = 0; i < 26; i++) this.bit(this.hx, this.hy, rnd(TAU), rnd(120, 420), rnd(3, 9), null);
   }
   mutate(names) { this.rings.push({ x: this.hx, y: this.hy, r: 0, names }); this.wave = { r: 0, w: 46, white: 1.3 }; }
   pop(x, y, text) { this.pops.push({ x, y, text, t: 0 }); if (this.pops.length > 8) this.pops.shift(); }
@@ -228,12 +228,12 @@ class Field {
   // ---- the bugs
   // Everyone you can tell apart has a chamber, a mother and habits of their own, and gets about on foot:
   // they turn, they walk, they stop. The crowd on the graphics card lives by the same rules (dust.js).
-  newBug(g, id) { return { g, id, j: rnd(), x: this.hx, y: this.hy, a: rnd(TAU), v: 0, vx: 0, vy: 0, s: 0, u: rnd(), o: rnd(TAU), q: rnd(0.7, 1.35), way: rnd() < 0.86 ? 1 : -1, walk: rnd(4), f: rnd(2), rest: rnd(5), ox: 0, oy: 0, role: 'room', full: false, white: 0, route: null, t: 0, guest: false, dying: false, job: null, st: null, leave: null, temp: false, on: null, load: false, bu: 1, bt: 0 }; }
+  newBug(g, id) { return { g, id, j: (0.5 + id * 0.5497004779) % 1, x: this.hx, y: this.hy, a: rnd(TAU), v: 0, vx: 0, vy: 0, s: 0, u: rnd(), o: rnd(TAU), q: rnd(0.7, 1.35), way: rnd() < 0.86 ? 1 : -1, walk: rnd(4), f: rnd(2), rest: rnd(5), ox: 0, oy: 0, role: 'room', full: false, white: 0, route: null, t: 0, guest: false, dying: false, job: null, st: null, leave: null, temp: false, on: null, load: false, bu: 1, bt: 0 }; }
   spawnBug(g, id, fromEgg) {
     const b = this.newBug(g, id);
-    if (fromEgg === 'here') { const [x, y] = this.goal(b, 0); b.x = x; b.y = y; b.s = 1; return b; }
+    if (fromEgg === 'here') { b.out = true; const [x, y] = this.goal(b, 0); b.x = x; b.y = y; b.s = 1; return b; }
     if (g.odd) { const [x, y] = this.goal(b, 0); b.x = x; b.y = y; return b; } const up = this.path(g); // newly made: out of the egg, or out of its mother's chamber
-    if (fromEgg || !up || up.length < 2 || !this.colony.rooms.has(up[up.length - 1].of)) { const d = this.nest * 0.35 * Math.sqrt(rnd()); b.x += Math.cos(b.a) * d; b.y += Math.sin(b.a) * d; b.route = up || null; } else { const c = up[up.length - 1], m = this.colony.rooms.get(c.of); b.route = [c]; b.x = this.hx + m.x + Math.cos(b.o) * m.r * 0.5 * b.u; b.y = this.hy + m.y + Math.sin(b.o) * m.r * 0.5 * b.u; } b.f = 1; return b;
+    if (fromEgg || !up || up.length < 2 || !this.colony.rooms.has(up[up.length - 1].of)) { const d = this.nest * 0.35 * Math.sqrt(rnd()); b.x += Math.cos(b.a) * d; b.y += Math.sin(b.a) * d; b.route = this.side && g.army && b.j < 0.7 ? null : up || null; } else if (this.side && g.army && b.j < 0.7) b.route = null; else { const c = up[up.length - 1], m = this.colony.rooms.get(c.of); b.route = [c]; b.x = this.hx + m.x + Math.cos(b.o) * m.r * 0.5 * b.u; b.y = this.hy + m.y + Math.sin(b.o) * m.r * 0.5 * b.u; } b.f = 1; return b;
   }
   // the chambers from the egg down to this one's home
   path(g) { const l = []; let c = this.colony.room(g.name); while (c && l.length < 40) { l.unshift(c); c = c.of && this.colony.rooms.get(c.of); } return l.length ? l : null; }
@@ -271,14 +271,16 @@ class Field {
   space(g) { const c = g.odd ? null : this.colony.room(g.name), was = g.space ?? 1, x = !c || c.k < 1 ? 0 : Math.min(1, Math.pow(c.r / Math.max(1, c.to * c.even), 2)), k = g.odd ? 1 : !c || c.k < 1 ? 0 : g.army ? 0.5 + 0.5 * x : x; if (Math.abs(k - was) < 0.02 && !(k === 1 && was < 1)) return false; g.space = k; return true; }
 
   homeOf(b) { if (b.seen !== this.colony.version || (b.c && b.c.gone)) { b.seen = this.colony.version; b.c = this.colony.room(b.g.name); } return b.c; }
+  // How many of those who would like to are on their way through the tunnel. The small ones pour through it in a heap; large ones go one behind the other, in both directions, and the rest wait at home.
+  file(g, many) { const c = this.colony.room(g.name); if (!c || many < 1) return 1; const size = Math.max(this.speck, g.size); return clamp(2 * c.len / (size * 1.25) * (1 + 2.2 * clamp((24 - size) / 12, 0, 1)) / many, 0.06, 1); }
   // how fast something this size gets about
   gait(b, k = 1) { return (13 + Math.min(60, b.g.size) * 1.02) * b.q * k * this.quick(b.g); }
   // along a tunnel and back, keeping to one side of it: f runs 0 to 1 out and 1 to 2 home. Says where to be right now.
   track(b, w, dt, k) {
-    const { ax, ay, qx, qy, bx, by, ra, rb } = w, size = b.g.size, len = Math.max(8, Math.hypot(qx - ax, qy - ay) + Math.hypot(bx - qx, by - qy)), at = f => { const q = f < 1 ? f : 2 - f, g = 1 - q; let dx = 2 * g * (qx - ax) + 2 * q * (bx - qx), dy = 2 * g * (qy - ay) + 2 * q * (by - qy); const l = Math.hypot(dx, dy) || 1, i = ease(1 - q * len / Math.max(ra * 0.9, 1)) * ra * 0.6 * Math.sqrt(b.u), j = ease(1 - g * len / Math.max(rb * 0.9, 1)) * rb * 0.6 * Math.sqrt(1 - b.u), side = (f < 1 ? 1 : -1) * Math.min(w.w * 0.25, 1 + size * 0.3); return [g * g * ax + 2 * g * q * qx + q * q * bx - dy / l * side + Math.cos(b.o) * i + Math.sin(b.o * 1.7) * j, g * g * ay + 2 * g * q * qy + q * q * by + dx / l * side + Math.sin(b.o) * i + Math.cos(b.o * 1.7) * j]; };
+    const { ax, ay, qx, qy, bx, by, ra, rb } = w, size = b.g.size, len = Math.max(8, Math.hypot(qx - ax, qy - ay) + Math.hypot(bx - qx, by - qy)), at = f => { const q = f < 1 ? f : 2 - f, g = 1 - q; let dx = 2 * g * (qx - ax) + 2 * q * (bx - qx), dy = 2 * g * (qy - ay) + 2 * q * (by - qy); const l = Math.hypot(dx, dy) || 1, i = ease(1 - q * len / Math.max(ra * 0.9, 1)) * ra * 0.6 * Math.sqrt(b.u), j = ease(1 - g * len / Math.max(rb * 0.9, 1)) * rb * 0.6 * Math.sqrt(1 - b.u), side = (f < 1 ? 1 : -1) * Math.min(w.w * 0.46, 1 + size * 0.3); return [g * g * ax + 2 * g * q * qx + q * q * bx - dy / l * side + Math.cos(b.o) * i + Math.sin(b.o * 1.7) * j, g * g * ay + 2 * g * q * qy + q * q * by + dx / l * side + Math.sin(b.o) * i + Math.cos(b.o * 1.7) * j]; };
     let [x, y] = at(b.f); if (Math.hypot(x - b.x, y - b.y) < 8 + size * 0.7) { b.f += this.gait(b, k) * 1.15 * dt / len; [x, y] = at(Math.min(b.f, 2)); } return [x, y];
   }
-  tunnel(c) { const { hx, hy } = this, m = c.of && this.colony.rooms.get(c.of); return { ax: hx + c.x, ay: hy + c.y, qx: hx + c.qx, qy: hy + c.qy, bx: hx + c.ex, by: hy + c.ey, ra: c.r, rb: m ? m.r : 14, w: c.w }; }
+  tunnel(c) { const { hx, hy } = this, m = c.of && this.colony.rooms.get(c.of); return { ax: hx + c.x, ay: hy + c.y, qx: hx + c.qx, qy: hy + c.qy, bx: hx + c.ex, by: hy + c.ey, ra: c.r, rb: m ? m.r : this.nest * 0.5, w: c.w }; }
   way(l, r = 12) { return { ax: l.ax, ay: l.ay, qx: l.qx, qy: l.qy, bx: l.bx, by: l.by, ra: l.r || 10, rb: r, w: 9 }; }
   // nothing out here runs straight
   bend(l) { const dx = l.bx - l.ax, dy = l.by - l.ay; l.qx = (l.ax + l.bx) / 2 - dy * l.lean; l.qy = (l.ay + l.by) / 2 + dx * l.lean; }
@@ -298,38 +300,43 @@ class Field {
     if (g.odd) { // guests and strays have no chamber: they call on other people's
       if (!b.to || !colony.rooms.has(b.to) || rnd() < dt * 0.06) { const l = [...colony.rooms.values()].filter(q => !q.army && !q.hall); b.to = l.length ? l[Math.floor(rnd(l.length))].key : null; } const q = b.to && colony.rooms.get(b.to), r = q ? q.r : this.nest * 1.4; b.role = 'roam'; return [hx + (q ? q.x : 0) + (Math.cos(b.o) * 0.4 + b.ox * 0.5) * r, hy + (q ? q.y : 0) + (Math.sin(b.o) * 0.4 + b.oy * 0.5) * r, this.gait(b)];
     }
-    if (g.army && j < 0.7) { b.role = 'patrol'; const e = this.side ? 1 : this.edge(b.o), R = this.side ? this.span * 1.1 : e * REACH - size * 0.3, x = Math.cos(b.o) * R, y = this.side ? this.surface() - size * 0.45 : Math.sin(b.o) * R; if (Math.hypot(x - b.x, y - b.y) < 6 + size * 0.5) b.o += b.way * this.gait(b) * 1.1 * dt / R; return [x, y, this.gait(b, 1.15)]; }
+    if (g.army && j < 0.7) { b.role = 'patrol';
+      if (!this.side) { const r = this.edge(b.o) * REACH; if (dt && Math.hypot(Math.cos(b.o) * r - b.x + hx, Math.sin(b.o) * r - b.y + hy) > 170 + size * 3) b.o = Math.atan2(b.y - hy, b.x - hx); } // from wherever they are, straight out to the nearest stretch of the border
+      else if (!b.out) { const top = this.surface() - size * 0.45; if (Math.abs(b.x - hx) < 16 + size * 0.3 && b.y < top + 10 + size * 0.5) { b.out = true; b.o = Math.PI / 2; } else return [hx, Math.abs(b.x - hx) < 14 ? top - size * 0.2 : hy - this.nest * 0.6, this.gait(b, 1.3)]; } // or up the shaft
+      const e = this.side ? 1 : this.edge(b.o), R = this.side ? this.span * 1.1 : e * REACH - size * 0.3, x = Math.cos(b.o) * R, y = this.side ? this.surface() - size * 0.45 : Math.sin(b.o) * R; if (Math.hypot(x - b.x, y - b.y) < 6 + size * 0.5) b.o += b.way * this.gait(b) * 1.1 * dt / R; return [x, y, this.gait(b, 1.15)]; }
     if (!c) return [hx + Math.cos(b.o) * this.nest * 1.3 + b.ox * 9, hy + Math.sin(b.o) * this.nest * 1.3 + b.oy * 9, this.gait(b)];
     if (j > 0.82 || j < 0.1 || (alone && j < 0.32)) { const l = b.on || this.trails.find(l => l.key === c.key && l.phase === 2); if (l && l.phase < 4 && l.key === c.key) { const to = this.follow(b, l, dt); if (to) return to; } else b.on = null; }
     if (j < 0.1) ;
-    else if (j < 0.42 && c.k >= 1) { b.role = 'walk'; b.full = (g.makes === 'meat' && b.f < 1) || (b.f < 1 && /~nurse/.test(g.skin)); const p = this.track(b, this.tunnel(c), dt, 1.2); if (b.f >= 2) b.f -= 2; return [...p, this.gait(b, 1.25)]; }
-    else if (j < 0.62 && !g.army) { const up = this.motherOf(c); let m = b.mum; if (up && (!m || m.dying || m.gone || !m.near || m.home !== up.key)) { const l = this.elders && this.elders.get(up.key); m = b.mum = l && l.length ? l[Math.floor(b.u * l.length)] : null; b.in = b.in === up.key ? up.key : null; } if (up && m) { b.role = 'court'; // through the tunnel to her mother's room, and then beside her
+    else if (j < 0.42 && c.k >= 1 && (j < 0.1 + 0.32 * this.file(g, g.want * 0.32) || (b.under && b.f > 0.03 && b.f < 1.97))) { b.under = true; b.role = 'walk'; b.full = (g.makes === 'meat' && b.f < 1) || (b.f < 1 && /~nurse/.test(g.skin)); const p = this.track(b, this.tunnel(c), dt, 1.2); if (b.f >= 2) b.f -= 2; return [...p, this.gait(b, 1.25)]; }
+    else if (j < 0.62 && !g.army) { const up = this.motherOf(c); let m = b.mum; if (up && (!m || m.dying || m.gone || m.met !== this.met || m.home !== up.key)) { const l = this.elders && this.elders.get(up.key); m = b.mum = l && l.length ? l[Math.floor(b.u * l.length)] : null; b.in = b.in === up.key ? up.key : null; } if (up && m) { b.role = 'court'; // through the tunnel to her mother's room, and then beside her
         if (b.in !== up.key) { if (Math.hypot(b.x - up.x, b.y - up.y) < up.r) b.in = up.key; else { if (b.f < 1 || b.f > 1.99) b.f = 1; return [...this.track(b, this.tunnel(up), dt, 1.4), this.gait(b, 1.5)]; } }
-        const d = m.g.size * 0.52 + size * (0.6 + 0.5 * b.u), a = b.o + b.ox * 0.6; const X = m.mx + Math.cos(a) * d - up.x, Y = m.my + Math.sin(a) * d - up.y, q = Math.min(1, up.r * 0.98 / (Math.hypot(X, Y) || 1)); return [up.x + X * q, up.y + Y * q, this.gait(b, 1.5), { x: m.mx, y: m.my }]; } }
+        const d = m.g.size * 0.52 + size * (0.6 + 0.5 * b.u), a = b.o + b.ox * 0.6; const X = m.mx + Math.cos(a) * d - up.x + (b.dx || 0), Y = m.my + Math.sin(a) * d - up.y + (b.dy || 0), q = Math.min(1, Math.max(4, colony.wall(up, Math.atan2(Y, X)) - size * 0.42) / (Math.hypot(X, Y) || 1)); return [up.x + X * q, up.y + Y * q, this.gait(b, 1.5), { x: m.mx, y: m.my }]; } }
     // at home: a spot of its own among the others
-    const n = Math.max(1, g.want), k = b.id, e = Math.min(1, Math.sqrt((k + 0.5) / n)), a = k * 2.399963 + c.seed, R = Math.max(2, colony.wall(c, a) - size * 0.36), room = Math.min(R * 0.8 / Math.sqrt(n), size * 0.9); return [hx + c.x + Math.cos(a) * R * e + b.ox * room, hy + c.y + Math.sin(a) * R * e + b.oy * room, this.gait(b)];
+    b.under = false;
+    const n = Math.max(1, g.want), a = (0.5 + b.id * 0.8191725134) % 1 * TAU + c.seed, e = Math.sqrt((0.5 + b.id * 0.6710436067) % 1 * Math.min(1, (n + 0.6) / 7)), room = Math.min(c.r * 0.6 / Math.sqrt(n), size * 0.9), R = Math.max(2, colony.wall(c, a) - size * 0.46 - room * 0.4); const X = Math.cos(a) * R * e + (b.ox + Math.cos(b.o * 5) * b.u) * room + (b.dx || 0), Y = Math.sin(a) * R * e + (b.oy + Math.sin(b.o * 5) * b.u) * room + (b.dy || 0), q = b.dx || b.dy ? Math.min(1, Math.max(2, colony.wall(c, Math.atan2(Y, X)) - size * 0.46) / (Math.hypot(X, Y) || 1)) : 1; return [hx + c.x + X * q, hy + c.y + Y * q, this.gait(b)];
   }
   // the room of whoever makes this kind: the next one along
   motherOf(c) { const i = CHAIN.indexOf(c.name), m = i < 0 ? null : this.colony.room(CHAIN[i + 1]); return m && m.of === c.key ? m : null; } // if she lives next door
   // one step on foot towards there: turn as fast as the legs allow, and only ever go forwards
   tread(b, dt, x, y, top, face) {
     if ((b.bt -= dt) < 0) { b.bt = rnd(0.25, 1.2) * (1 + b.g.size / 60); b.bu = rnd() < 0.13 ? 0.06 : rnd(0.62, 1.32); } // in bursts, with a stop now and then to feel about
-    const size = b.g.size, dx = x - b.x, dy = y - b.y, far = Math.hypot(dx, dy), near = 1 + size * 0.1; let go = far < near ? 0 : Math.min(top * (1 + clamp((far - 40) / 90, 0, 0.9)), (62 + size * 1.5) * (0.8 + 0.4 * b.u) * (b.g.dash > 0 ? 1.7 : 1)) * Math.min(1, far / (6 + size * 0.45)) * b.bu, to = go ? Math.atan2(dy, dx) + 0.3 * Math.sin(this.t * (4 + 4 * b.u) + b.o * 9) * Math.min(1, far / 26) / (1 + size / 40) : face ? Math.atan2(face.y - b.y, face.x - b.x) : b.a;
+    const size = b.g.size, walks = b.role !== 'room' && b.role !== 'court', dx = x - b.x + (walks && b.sx || 0), dy = y - b.y + (walks && b.sy || 0), far = Math.hypot(dx, dy), near = (1 + size * 0.1) * (b.calm ? 2.4 : 1); b.calm = far < near; let go = far < near ? 0 : Math.min(top * (1 + clamp((far - 40) / 90, 0, 0.9)), (62 + size * 1.5) * (0.8 + 0.4 * b.u) * (b.g.dash > 0 ? 1.7 : 1)) * Math.min(1, far / (6 + size * 0.45)) * b.bu, to = go ? Math.atan2(dy, dx) + 0.3 * Math.sin(this.t * (4 + 4 * b.u) + b.o * 9) * Math.min(1, far / 26) / (1 + size / 40) : face ? Math.atan2(face.y - b.y, face.x - b.x) : b.a;
     const q = Math.atan2(Math.sin(to - b.a), Math.cos(to - b.a)); b.a += clamp(q, -1, 1) * Math.min(1, dt * (4.5 + 26 / (size + 4))); go *= Math.max(0.1, Math.cos(q)); b.v += (go - b.v) * Math.min(1, dt * 6); b.vx = Math.cos(b.a) * b.v; b.vy = Math.sin(b.a) * b.v; b.x += b.vx * dt; b.y += b.vy * dt; b.walk += b.v * dt / (size * 0.13 + 0.35);
   }
   move(dt) {
     this.dug = (this.dug || 0) + dt; if (this.dug > 0.07) { this.grow(this.dug); this.dig(this.dug); this.dug = 0; this.drift(); } this.works(dt);
     const G = this.extra.giant; if (G && G.will === 'hunt' && !this.side) { const [gx, gy] = this.giantAt(), [ix, iy] = this.inside(gx, gy, 0.98), q = this.big_ || (this.big_ = { kind: 'giant', t: 0, life: 40, gone: true }); q.x = gx; q.y = gy; q.r = this.huge() * 0.43; q.t += dt; if (q.gone && q.t > 70 && ix === gx && iy === gy) { q.gone = false; q.t = 0; } if (q.t > q.life) q.gone = true; if (!q.gone && !q.trail) { const c = this.closest(q); if (c) { q.trail = { key: c.key, p: q, bare: true, phase: 2, since: 0, front: 0, over: 0, wear: new Float32Array(24), at: new Float32Array(24).fill(-1), lean: 0.2, ax: c.x, ay: c.y, bx: gx, by: gy }; this.bend(q.trail); this.trails.push(q.trail); } } } else if (this.big_) this.big_.gone = true;
-    this.elders = new Map(); for (const b of this.bugs) { const c = !b.g.odd && !b.g.army && !b.dying && !b.guest && this.homeOf(b); b.near = false; b.home = c ? c.key : null; if (c && !b.route) { b.near = true; if (Math.hypot(b.x - c.x, b.y - c.y) < c.r * 0.96 || b.mx === undefined || b.mk !== c.key) { b.mk = c.key; b.mx = b.x; b.my = b.y; } // while she is out, her court waits where she was
+    this.elders = new Map(); this.met = (this.met || 0) + 1; for (const b of this.bugs) { const c = !b.g.odd && !b.g.army && !b.dying && !b.guest && this.homeOf(b); b.home = c ? c.key : null; if (c && !b.route) { b.met = this.met; if (Math.hypot(b.x - c.x, b.y - c.y) < c.r * 0.96 || b.mx === undefined || b.mk !== c.key) { b.mk = c.key; b.mx = b.x; b.my = b.y; } // while she is out, her court waits where she was
       const l = this.elders.get(c.key); l ? l.push(b) : this.elders.set(c.key, [b]); } }
     for (const b of this.bugs) { const to = this.goal(b, dt); if (!this.side && b.role !== 'patrol') [to[0], to[1]] = this.inside(to[0], to[1], 0.95); this.tread(b, dt, ...to); if (b.dying) { b.t += b.t > 100 ? dt : 100 + dt; const home = Math.hypot(b.x - this.hx, b.y - this.hy) < this.nest * 0.6; if (b.dying === 'here' || home || b.t > 112 || !b.g.leave) b.s -= dt * 1.8; } else b.s = Math.min(1, b.s + dt * 1.8); if (b.white > 0) b.white -= dt; }
-    // the big ones shoulder past each other, and nobody stands on the egg
+    // The big ones make room for each other, and nobody stands on the egg. They do it on foot: whoever is on the way somewhere
+    // walks round, and whoever stands in somebody's place finds another spot close by and stays there.
     const large = this.bugs.filter(b => b.g.size > 20 && b.role !== 'forage' && !b.route && !b.job).sort((a, b) => a.x - b.x), widest = large.reduce((m, b) => Math.max(m, b.g.size), 0), keep = this.big * 0.95, shove = (b, x, y) => { b.px = (b.px || 0) + x; b.py = (b.py || 0) + y; };
     for (let i = 0; i < large.length; i++) {
       const a = large[i]; for (let j = i + 1; j < large.length; j++) { const b = large[j], dx = b.x - a.x; if (dx > (a.g.size + widest) * 0.47) break; const dy = b.y - a.y, room = (a.g.size + b.g.size) * 0.47; if (dy > room || dy < -room) continue; const d2 = dx * dx + dy * dy; if (d2 < room * room && d2 > 0.01) { const d = Math.sqrt(d2), p = room - d, ra = b.g.size / (a.g.size + b.g.size); shove(a, -dx / d * p * ra, -dy / d * p * ra); shove(b, dx / d * p * (1 - ra), dy / d * p * (1 - ra)); } }
       if (a.route || a.dying || a.guest) continue; const ex2 = a.x - this.hx, ey2 = a.y - this.hy, d = Math.hypot(ex2, ey2) || 1, far = keep + a.g.size * 0.34; if (d < far) shove(a, ex2 / d * (far - d), ey2 / d * (far - d));
     }
-    for (const b of large) if (b.px || b.py) { const d = Math.hypot(b.px, b.py), k = Math.min(1, 15 * dt / d); b.x += b.px * k; b.y += b.py * k; b.px = b.py = 0; }
+    const quick = Math.min(1, dt * 5), slow = Math.min(1, dt * 1.6), back = 1 - Math.min(1, dt * 0.02); for (const b of large) { const px = b.px || 0, py = b.py || 0; b.px = b.py = 0; b.sx = (b.sx || 0) + (px * 1.5 - (b.sx || 0)) * quick; b.sy = (b.sy || 0) + (py * 1.5 - (b.sy || 0)) * quick; if (b.role !== 'room' && b.role !== 'court') { b.dx = b.dy = 0; continue; } b.dx = (b.dx || 0) * back + px * slow; b.dy = (b.dy || 0) * back + py * slow; const d = Math.hypot(b.dx, b.dy), most = b.g.size * 1.1; if (d > most) { b.dx *= most / d; b.dy *= most / d; } }
     if (this.bugs.some(b => b.dying && b.s <= 0)) this.bugs = this.bugs.filter(b => !b.dying || b.s > 0);
   }
 
@@ -340,8 +347,8 @@ class Field {
   }
   // where a kind lives and which way it goes, laid out for the shader
   crowdOf(g, rows) {
-    const { colony, trails } = this, c = colony.room(g.name); if (!c) return null; const o = g.c || (g.c = { room: new Float32Array(4), way: new Float32Array(4), wayK: new Float32Array(4), mum: new Float32Array(2), up: new Float32Array(4), upWay: new Float32Array(4), side: new Float32Array(32), sideK: new Float32Array(32), trail: new Float32Array(4), trailK: new Float32Array(4), wall: new Float32Array(WALL), food: new Float32Array(4) }), up = !g.army && g.age > 0 && this.motherOf(c), by = up && rows.get(g.age - 1), q = by && by.get(up.key), m = c.of && colony.rooms.get(c.of), put = (a, i, p, q, r, t) => { a[i] = p; a[i + 1] = q; a[i + 2] = r; a[i + 3] = t; };
-    o.row = Math.max(0, g.age - 1); o.sides = 0; for (let i = 0; i < WALL; i++) o.wall[i] = c.dug[i] / Math.max(1, c.r); o.carry = g.makes === 'meat' ? 1 : 0; put(o.room, 0, c.x, c.y, c.r, c.seed); put(o.way, 0, c.qx, c.qy, c.ex, c.ey); put(o.wayK, 0, m ? m.r : 14, c.k, c.len, c.w); o.mum[0] = q ? q[0] : 0; o.mum[1] = q ? q[1] : 0; if (up) { put(o.up, 0, up.x, up.y, up.r, 0); put(o.upWay, 0, up.qx, up.qy, up.w, 0); }
+    const { colony, trails } = this, c = colony.room(g.name); if (!c) return null; const o = g.c || (g.c = { room: new Float32Array(4), way: new Float32Array(4), wayK: new Float32Array(4), mum: new Float32Array(2), up: new Float32Array(4), upWay: new Float32Array(4), upWall: new Float32Array(WALL), side: new Float32Array(32), sideK: new Float32Array(32), trail: new Float32Array(4), trailK: new Float32Array(4), wall: new Float32Array(WALL), food: new Float32Array(4) }), up = !g.army && g.age > 0 && this.motherOf(c), by = up && rows.get(g.age - 1), q = by && by.get(up.key), m = c.of && colony.rooms.get(c.of), put = (a, i, p, q, r, t) => { a[i] = p; a[i + 1] = q; a[i + 2] = r; a[i + 3] = t; };
+    o.row = Math.max(0, g.age - 1); o.sides = 0; for (let i = 0; i < WALL; i++) o.wall[i] = c.dug[i] / Math.max(1, c.r); o.carry = g.makes === 'meat' ? 1 : 0; put(o.room, 0, c.x, c.y, c.r, c.seed); put(o.way, 0, c.qx, c.qy, c.ex, c.ey); put(o.wayK, 0, m ? m.r : this.nest * 0.5, c.k, c.len, c.w); o.mum[0] = q ? q[0] : 0; o.mum[1] = q ? q[1] : 0; if (up) { put(o.up, 0, up.x, up.y, up.r, 0); put(o.upWay, 0, up.qx, up.qy, up.w, 0); for (let i = 0; i < WALL; i++) o.upWall[i] = up.dug[i] / Math.max(1, up.r); }
     for (const s of c.sides) if (o.sides < SIDES && s.k >= 1) { const to = s.link && colony.rooms.get(s.link); put(o.side, o.sides * 4, s.x, s.y, s.qx, s.qy); put(o.sideK, o.sides * 4, 0, s.link && !to ? 0 : 1, to ? to.r : s.r, 0); o.sides++; }
     const l = trails.find(l => l.key === c.key && l.phase > 1 && l.phase < 4); put(o.trail, 0, l ? l.ax : 0, l ? l.ay : 0, l ? l.bx : 0, l ? l.by : 0); put(o.trailK, 0, l ? l.phase === 2 ? 1 : 0.5 : 0, l ? l.since : 0, l ? l.qx : 0, l ? l.qy : 0); put(o.food, 0, l ? l.p.x : 0, l ? l.p.y : 0, l ? l.p.r : 1, l && l.bare ? 1 : 0); return o;
   }
@@ -381,8 +388,8 @@ class Field {
     this.populate(dt); const e = Math.min(1, dt * 2.6); for (const g of this.groups.values()) {
       g.size += (g.sizeTo - g.size) * e; if (g.dash > 0) g.dash -= dt; g.dust = g.dustTo >= g.dust ? Math.min(g.dustTo, g.dust + Math.max(12, (g.dustTo - g.dust) * 0.5, g.dustTo * 0.03) * dt) : g.dustTo;
     }
-    if (this.wave) { this.wave.r += dt * 620; if (this.wave.r > this.span * 1.4 + 200) this.wave = null; }
-    this.creep += (this.creepTo - this.creep) * Math.min(1, dt); if (this.wipe && (this.wipe.t += dt / 0.9) >= 1) this.wipe = null;
+    if (this.wave) { if (this.wave.edge && this.wipe) this.wave.r = this.wipe.t ? this.wipe.r : -400; else this.wave.r += dt * 620; if (this.wave.r > this.span * 1.4 + 200) this.wave = null; }
+    this.creep += (this.creepTo - this.creep) * Math.min(1, dt); if (this.wipe && (this.laid || (this.wipe.wait += real) > 0.9) && (this.wipe.t += dt / 0.9) >= 1) this.wipe = null; // the new ground waits until it is painted, and then spreads
     const g = this.egg; g.beat = Math.max(0, g.beat - dt * 2.4); g.show = Math.min(1, g.show + dt * 1.6);
     this.rise(dt); this.heaped = (this.heaped || 0) + dt; if (this.heaped > 0.045 || this.restless) { this.heap(this.heaped); this.heaped = 0; } this.move(dt); this.chew(dt); if (this.dust.ok) { this.dust.step(this, [...this.groups.values()], dt, real); this.greet = Math.max(0, this.greet - dt); }
     for (const b of this.bits) { b.t += dt; const pull = b.home ? clamp((b.t - 0.25) * 5, 0, 14) : 0; if (pull) { b.vx += ((this.hx - b.x) * 5 - b.vx) * Math.min(1, dt * pull); b.vy += ((this.hy - b.y) * 5 - b.vy) * Math.min(1, dt * pull); } else { b.vx *= 1 - 3 * dt; b.vy *= 1 - 3 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; if (b.home && Math.hypot(b.x - this.hx, b.y - this.hy) < 18) { b.t = 9; g.beat = Math.max(g.beat, 0.45); } }
@@ -424,11 +431,13 @@ class Field {
     };
     const put = (wx, wy, r, name, sum) => { const [sx, sy] = cam.see(wx, wy), R = r * cam.z; if (R < 30 || R > this.w * 1.1 || sx < -60 || sy < -20 || sx > this.w + 60 || sy > this.h + 20) return; const size = clamp(R * 0.3, 14, 24), q = plate(name, name, sum(), size); if (!q) return; const k = size / q.size, W = q.c.width / this.dpr * k, H = q.c.height / this.dpr * k, at = v => going ? v : Math.round(v * this.dpr) / this.dpr; x.drawImage(q.c, at(sx - W / 2), at(sy - size * 1.1), W, H); };
     for (const g of this.groups.values()) { const c = this.colony.room(g.name); if (c && g.label && !g.odd) put(c.x, c.y, Math.max(c.r, 40), g.label, g.sumOf); }
-    for (const s of Object.values(this.stock)) if (s.items.length > 3 && s.sumOf) put(this.hx + Math.cos(s.at) * this.nest * 0.85, this.hy, this.nest * 0.45, s.label, s.sumOf); x.globalAlpha = 1; if (plates.size > 60) plates.clear();
+    for (const s of Object.values(this.stock)) if (s.items.length > 3 && s.sumOf) put(this.hx + Math.cos(s.at) * this.nest * 0.5, this.hy, this.nest * 0.45, s.label, s.sumOf); x.globalAlpha = 1; if (plates.size > 60) plates.clear();
   }
   // the chamber in the middle of the view
-  lookingAt() { let best = null, near = Infinity; const { cam, hx, hy } = this; for (const c of this.colony.rooms.values()) { if (c.hall) continue; const q = Math.hypot(hx + c.x - cam.x, hy + c.y - cam.y), d = q - c.r; if (d < near) { near = d; best = c.name; } } const nest = Math.hypot(hx - cam.x, hy - cam.y) - this.nest; return nest < near ? 'nest' : best; }
+  lookingAt() { let best = null, near = Infinity; const { cam, hx, hy } = this; for (const c of this.colony.rooms.values()) { if (c.hall || !this.groups.has(c.name)) continue; const q = Math.hypot(hx + c.x - cam.x, hy + c.y - cam.y), d = q - c.r; if (d < near) { near = d; best = c.name; } } const nest = Math.hypot(hx - cam.x, hy - cam.y) - this.nest; return nest < near ? 'nest' : best; }
 
+  // the picture of a kind has just been changed for one with more detail, or less: what it was, and how far it has faded into the new one
+  turned(g, f) { const t = this.clock || 0; if (g.face !== f) { g.was = g.face && g.face.px !== f.px && g.face.c.width ? g.face : null; g.face = f; g.turnedAt = t; } const k = (t - g.turnedAt) / 0.3; if (!g.was || k >= 1 || !g.was.c.width) { g.was = null; return null; } return { f: g.was, k }; }
   drawGroup(g, list) {
     if (!list || !list.length) return; const { x, dpr, cam, w, h } = this, z = cam.z, size = g.size * z, hal = this.floor(), near = z > 1.05 ? 1 - clamp((size - 230) / 200, 0, 1) : 1; if (near <= 0) return; x.globalAlpha = near; // look past the giants to see the small
     if (g.solid) this.base(x); // the graphics card has drawn them
@@ -436,11 +445,11 @@ class Field {
       this.base(x); const s0 = this.seen(g) / z; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = Math.max(1.3 / z, s0 * 0.3); x.beginPath(); for (const b of list) { const l = s0 * 0.42 * b.s, c = Math.cos(b.a) * l, s = Math.sin(b.a) * l; x.moveTo(b.x - c, b.y - s); x.lineTo(b.x + c, b.y + s); } x.stroke();
       if (size * dpr > 6) { x.lineWidth = 0.7 / z; x.beginPath(); for (const b of list) { const c = Math.cos(b.a), s = Math.sin(b.a), l = s0 * 0.4, k = Math.sin(b.walk * 2) * 0.25 * s0; x.moveTo(b.x - s * l + c * k, b.y + c * l + s * k); x.lineTo(b.x + s * l - c * k, b.y - c * l - s * k); } x.stroke(); }
     } else {
-      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95), ink = px && Bake.get(g.skin, px, dpr, g.light ? PALE : INK, g.light ? INK : PALE, hal); let pale = null;
+      const px = [12, 16, 24, 32, 48, 64, 96, 128].find(v => v >= size * 0.95), ink = px && Bake.get(g.skin, px, dpr, g.light ? PALE : INK, g.light ? INK : PALE, hal), W = this.wipe, was = W && px && Bake.get(g.skin, px, dpr, g.light ? PALE : INK, g.light ? INK : PALE, this.floorOf(W.from)), fade = ink && this.turned(g, ink); let pale = null;
       for (const b of list) {
-        const sx = (b.x - cam.x) * z + w / 2, sy = (b.y - cam.y) * z + h / 2; if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue; const f = px && (b.white > 0 ? pale || (pale = Bake.get(g.skin, px, dpr, PALE, INK, hal)) : ink), s = Math.max(0.01, b.s) * dpr * (px ? size / f.px : size), c = Math.cos(b.a) * s, q = Math.sin(b.a) * s;
+        const sx = (b.x - cam.x) * z + w / 2, sy = (b.y - cam.y) * z + h / 2; if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue; const f = px && (b.white > 0 ? pale || (pale = Bake.get(g.skin, px, dpr, PALE, INK, hal)) : was && Math.hypot(b.x - this.hx, b.y - this.hy) > W.r ? was : ink), s = Math.max(0.01, b.s) * dpr * (px ? size / f.px : size), c = Math.cos(b.a) * s, q = Math.sin(b.a) * s;
         if (!px) { x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); drawBug(x, g.skin, b.walk * TAU / 4, b.white > 0 || g.light ? PALE : INK, b.white > 0 || g.light ? INK : PALE); continue; } // close enough to draw properly
-        x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); f.put(x, Math.floor(b.walk * 2) & 7);
+        const step = Math.floor(b.walk * 2) & 7; if (fade && f === ink) { const e = s * f.px / fade.f.px, v = Math.cos(b.a) * e, u = Math.sin(b.a) * e; x.setTransform(v, u, -u, v, sx * dpr, sy * dpr); fade.f.put(x, step); x.globalAlpha = near * fade.k; } x.setTransform(c, q, -q, c, sx * dpr, sy * dpr); f.put(x, step); if (fade) x.globalAlpha = near;
       }
       this.base(x);
     }
