@@ -21,7 +21,9 @@ class Camera {
   // nearer than usual: near enough for names, and for time to slow down
   closer() { return this.zTo > this.z0 * 1.25; }
   get near() { return Math.max(1, this.z / this.z0); }
-  size(w, h) { this.w = w; this.h = h; this.hold(); }
+  size(w, h) { this.w = w; this.h = h; if (!this.resting) this.hold(); } // at rest it is on its way home already
+  // the screen got wider or narrower on the right: the picture stays where it was, and glides to where it belongs from there
+  slid(dw) { this.x += dw / 2 / this.z; if (this.resting) this.back = true; }
   // back to where it was
   rest() { this.resting = this.back = true; this.pin = null; this.push = [0, 0]; this.zTo = this.home.z; }
   // zoom to z, keeping whatever is under (sx, sy) where it is
