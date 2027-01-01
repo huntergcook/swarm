@@ -28,7 +28,7 @@ const TRAITS = {
   comb: { n: 'Endless comb', t: 'Hives and hive queens make four times as much.', max: 2, fx: [['hive', 'prod', 4], ['hivequeen', 'prod', 4]], need: 'hive' },
   dream: { n: 'Shared dream', t: 'Neuroprophets and everything above them make five times as much.', max: 3, fx: CHAIN.slice(7).map(n => [n, 'prod', 5]), need: 'prophet' },
   gods: { n: 'Small gods', t: 'Swarmlings and stingers take 40 times more territory.', max: 1, fx: [['swarmling', 'prod', 40], ['stinger', 'prod', 40]], need: 'swarmling' },
-  storm: { n: 'Storm glands', t: 'Nexus make twice the energy, and hold half as much again.', max: 3, fx: [['energy', 'prod', 2], ['energycap', 'capMult', 1.5]], need: 'nexus' },
+  storm: { n: 'Storm glands', t: 'Nexuses make twice the energy, and hold half as much again.', max: 3, fx: [['energy', 'prod', 2], ['energycap', 'capMult', 1.5]], need: 'nexus' },
   choir: { n: 'Choir of bats', t: 'Spells are 50% stronger.', max: 3, fx: [['energycap', 'power', 1.5]], need: 'nexus' },
   monarch: { n: 'Monarch', t: 'The biggest creature in your food chain makes six times as much.', max: 1, fx: [['top', 'prod', 6]] },
   contagion: { n: 'Contagion', t: 'Every kind of creature you own adds 6% to the food chain.', max: 2 },
@@ -60,6 +60,8 @@ class Rules {
   constructor(inj, D) {
     this.g = inj.get('game'); this.s = inj.get('session'); this.root = inj.get('$rootScope');
     this.D = D; this.rand = Math.random; this.clock = 0;
+    // The engine counts the whole swarm anew before and after every purchase. When no time has passed since the last count there is nothing to count.
+    const g = this.g, reify = g.reify; g.reify = function (...a) { if (this.now && this.diffMillis() === 0) { this.session.state.date.reified = this.now; this.cache.onUpdate(); } else return reify.apply(this, a); };
     this.P = new Parts(this); const R = this, proto = inj.get('Unit').prototype, original = proto.stats;
     proto.stats = function () {
       const cache = this.game.cache.stats; if (cache[this.name]) return cache[this.name];
@@ -102,19 +104,31 @@ class Rules {
     if (n === 'meat' || n === 'larva' || n === 'territory') return;
     for (const [who, stat, by] of this.bonuses()) if (this.reaches(who, n)) stats[stat] = new this.D(stats[stat] == null ? 1 : stats[stat]).times(by);
   }
+  // many purchases, one save
+  once(fn) { const s = this.s, own = Object.prototype.hasOwnProperty.call(s, 'save') ? s.save : null; let due = false; s.save = () => { due = true; }; try { return fn(); } finally { if (own) s.save = own; else delete s.save; if (due) s.save(); } }
+  // what you are offered is written down at once, so that it is still the same after a reload
+  hold() { if (this._hold) return; this._hold = true; Promise.resolve().then(() => { this._hold = false; this.s.save(); }); }
+
+  // the clock was set back. What there is stays, and time goes on from here.
+  rewind() { const g = this.g, now = new Date(), d = this.s.state.date; if (!(now < g.now)) return; g.reify(); g.now = now; d.reified = now; this.here = now.getTime(); if (this.p.at > now) this.p.at = now.getTime(); if (this.st.scouted > now) this.st.scouted = now.getTime(); g.cache.onUpdate(); this.s.save(); }
+
   // ---- catching up with the clock
   // Nobody was here: the page was closed, or hidden, or the computer asleep. What was made in the meantime is worked out stretch by stretch,
   // each with the bonuses of its own hour, and automatic hatching goes on as if the page had been open.
   // since: when somebody was last here. Says how long that was and what there is more of, once it is long enough to mention.
   catchUp(since) {
     const g = this.g, date = this.s.state.date, to = g.now.getTime(), from = date.reified.getTime(), at = t => { this.when = t === null ? null : new Date(t); }, passing = this.passing; since = Math.min(to, Math.max(since || 0, from)); this.here = to; if (!(to - from > 6e4)) return null;
-    const secs = (to - since) / 1000, had = {}, marks = new Set([to]); let busy = this.st.auto || Object.keys(this.st.instinct).length > 0, own = null;
+    const secs = (to - since) / 1000, had = {}, marks = new Set([to]), news = new Set(); const busy = this.st.auto || Object.keys(this.st.instinct).length > 0; let own = null;
     try { // the hours at which a bonus changes
       this.passing = true; const step = Math.max(HOUR, (to - from) / 400), sign = t => { at(t); return JSON.stringify(this.P.fx()); }; let a = from, was = null; for (let b = Math.ceil((from + 1) / step) * step; a < to; b += step) { const e = Math.min(b, to), now = sign((a + e) / 2); if (was !== null && now !== was) marks.add(a); was = now; a = e; }
-      if (secs > 90) marks.add(since); if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) marks.add(Math.round(since + (to - since) * i / n)); }
-      own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const began = performance.now(); let last = from; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
+      if (secs > 90) marks.add(since); const hatch = []; if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); hatch.push(t); } }
+      if (secs > 3 * 3600 && this.owned('queen')) { const n = Math.min(60, Math.floor(secs / 3600)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); news.add(t); } } // rivals, giants, guests and the rest keep to their own times
+      own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const long = news.size > 0; let last = from, cost = 0, done = 0; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
       const count = () => { for (const u of g.unitlist()) if (!u.unittype.disabled && u.isVisible()) had[u.name] = u.count(); }; if (since <= from) { at(from); g.cache.onUpdate(); g.now = new Date(from); count(); }
-      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; if (t === since) count(); if (busy && t > since && t < to) { this.act(); if (performance.now() - began > 450) busy = false; } }
+      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; if (t === since) count(); if (t <= since || t >= to) continue; if (news.has(t)) { at(t); this.P.pass(true); } if (!hatch.length || t < hatch[0]) continue; while (hatch.length && hatch[0] <= t) hatch.shift();
+        // a slow machine hatches in fewer, larger steps, but never stops before the end
+        const a0 = performance.now(); this.act(); cost += performance.now() - a0; done++; const afford = Math.max(2, Math.floor((1400 - cost) / (cost / done))); if (done >= 3 && hatch.length > afford) { const keep = new Set(); for (let i = 0; i < afford; i++) keep.add(hatch[Math.floor((i + 0.5) * hatch.length / afford)]); hatch.splice(0, hatch.length, ...hatch.filter(q => keep.has(q))); } }
+      const say = this.p.say; if (long && say.length > 2) say.splice(0, say.length - 2); // the diary has the rest
     } finally { at(null); if (own) this.s.save = own; else delete this.s.save; g.now = new Date(to); g.cache.onUpdate(); this.passing = passing; } this.s.save();
     if (secs <= 90) return null; const gains = []; for (const n in had) { const d = g.unit(n).count().minus(had[n]); if (d.greaterThan(0)) gains.push({ n, d }); } return { secs, gains };
   }
@@ -142,7 +156,7 @@ class Rules {
   // three to choose from, the same three until you do
   offerFor(n) {
     const st = this.st, kind = ARMY.includes(n) ? 'army' : 'chain', fits = k => STRAINS[k] && (!STRAINS[k].only || STRAINS[k].only === kind) && !this.strains(n).includes(k); if (st.choice[n] && st.choice[n].every(fits)) return st.choice[n];
-    const pool = Object.keys(STRAINS).filter(k => fits(k) && (!STRAINS[k].need || this.owned(STRAINS[k].need))), offer = []; while (offer.length < 3 && pool.length) offer.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]); return (st.choice[n] = offer);
+    const pool = Object.keys(STRAINS).filter(k => fits(k) && (!STRAINS[k].need || this.owned(STRAINS[k].need))), offer = []; while (offer.length < 3 && pool.length) offer.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]); this.hold(); return (st.choice[n] = offer);
   }
   become(n, k) {
     const st = this.st; if (!this.ripe().includes(n) || !this.offerFor(n).includes(k)) return false;
@@ -184,7 +198,7 @@ class Rules {
     const st = this.st; if (st.offer && st.offer.every(k => TRAITS[k])) return st.offer; if (st.drafts < 1) return null;
     const pool = Object.keys(TRAITS).filter(k => this.has(k) < TRAITS[k].max && (!TRAITS[k].need || this.owned(TRAITS[k].need))), offer = [];
     while (offer.length < (st.habits.path ? 4 : 3) && pool.length) offer.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]);
-    if (!offer.length) { st.drafts = 0; return null; }
+    this.hold(); if (!offer.length) { st.drafts = 0; return null; }
     return (st.offer = offer);
   }
   adapt(k) {
@@ -205,10 +219,10 @@ class Rules {
       const g = take(good), b = i ? take(bad.filter(k => k !== CLASH[g])) : null; if (b) bad.splice(bad.indexOf(b), 1);
       return { name: this.worldName(), good: g, bad: b, bonus };
     });
-    return st.worlds;
+    this.hold(); return st.worlds;
   }
   // the usual three, and one with rules of its own once that has opened
-  choices() { const l = this.worlds().slice(), st = this.st; if (this.P.has('dare')) { const d = DARES[st.trips % DARES.length]; if (!st.dared || st.dared.dare !== d.id) st.dared = { name: this.worldName(), dare: d.id, bonus: 1.2 }; l.push(st.dared); } return l; }
+  choices() { const l = this.worlds().slice(), st = this.st; if (this.P.has('dare')) { const d = DARES[st.trips % DARES.length]; if (!st.dared || st.dared.dare !== d.id) { st.dared = { name: this.worldName(), dare: d.id, bonus: 1.2 }; this.hold(); } l.push(st.dared); } return l; }
   // keep: one adaptation the swarm will remember in every world after this one
   keepable() { return Object.keys(this.st.traits).filter(k => TRAITS[k] && (this.st.memory[k] || 0) < TRAITS[k].max); }
   ascend(i, commands, keep) {
@@ -272,7 +286,8 @@ class Rules {
   canInstinct(n) { return !!this.st.instinct[n] || this.g.unit(n).count().greaterThanOrEqualTo(100); }
   setInstinct(n, on) { this.change(() => { if (on) this.st.instinct[n] = true; else delete this.st.instinct[n]; }); }
   setAuto(on) { this.change(() => { this.st.auto = on; }); }
-  act() {
+  act() { return this.once(() => this.act_()); }
+  act_() {
     const g = this.g, st = this.st, done = [], tell = (c) => this.root.$emit('command', { quiet: true, elapsed: g.elapsedStartMillis(), ...c });
     for (const n in st.instinct) {
       const u = g.unit(n); if (!u || !u.isVisible() || !u.isBuyButtonVisible() || u.maxCostMet(1).lessThan(1)) continue;
@@ -280,7 +295,7 @@ class Rules {
     }
     if (st.auto) for (const u of this.easyUpgrades()) {
       if (!this.P.budget(u.totalCost())) continue;
-      try { const num = u.buy(this.easyCount(u)); tell({ name: 'buyMaxUpgrade', upgradename: u.name, num }); done.push(u.name); } catch (e) { }
+      const n = this.easyCount(u); if (n.lessThan(1)) continue; /* the ones before it may have used up what it costs */ try { const num = u.buy(n); tell({ name: 'buyMaxUpgrade', upgradename: u.name, num }); done.push(u.name); } catch (e) { }
     }
     return done;
   }

@@ -92,6 +92,8 @@ const RELICS = {
   ash: { n: 'Warm ash', t: 'Everything costs 12% less meat.', fx: [['chain', 'cost.meat', 0.88], ['army', 'cost.meat', 0.88]] }, bell: { n: 'Seed bell', t: 'Rivals give way a third faster.', push: 0.33 },
   lens: { n: 'Dew lens', t: 'You can hold 30% more energy.', fx: [['energycap', 'capMult', 1.3]] }, husk: { n: 'Paper husk', t: 'Queens and nests make twice as much.', fx: [['queen', 'prod', 2], ['nest', 'prod', 2]] },
 };
+// "an old jaw", "amber"
+const aRelic = k => { const n = RELICS[k].n.toLowerCase(); return (k === 'amber' || k === 'ash' ? '' : /^[aeiou]/.test(n) ? 'an ' : 'a ') + n; };
 const BURIED = [
   { n: 'A spiral', t: 'Pressed flat by something heavy.', at: 2 }, { n: 'Ribs', t: 'Too many of them, and all on one side.', at: 4 }, { n: 'A seed', t: 'As big as a nest. It never opened.', at: 6.5 },
   { n: 'An old ring', t: 'Someone dug here before you.', at: 9.5 }, { n: 'A comb', t: 'The cells are the wrong size for anything you know.', at: 13 }, { n: 'An empty egg', t: 'It was opened from the outside.', at: 17 },
@@ -196,7 +198,7 @@ class Parts {
   back() {
     const s = this.s, e = s.trek, g = this.R.g; if (!e) return; let k = 1.5; if (this.has('relic') && s.relics.includes('thread')) k += RELICS.thread.trek; const v = n => g.unit(n).velocity().times(3600 * e.hours * k * 0.5), got = []; g.unit(e.n)._addCount(new this.R.D(e.some));
     const give = (n, d, w) => { if (d.greaterThan(0)) { g.unit(n)._addCount(d); got.push(w); } }; give('territory', v('territory').times(2), 'land'); if (e.strains.includes('butcher')) give('meat', v('meat'), 'meat'); if (e.strains.includes('nurse')) give('larva', v('larva').times(0.5), 'larvae');
-    s.trek = null; s.trips++; const luck = (e.hours >= 24 ? 0.7 : e.hours >= 12 ? 0.35 : 0.12) + (e.strains.includes('scout') ? 0.15 : 0), relic = this.R.rand() < luck ? this.gain() : null; this.tell('Your soldiers are back', got.length > 1 ? 'A good haul' : 'Home again', `They brought ${got.join(' and ') || 'stories'}${relic ? `, and ${RELICS[relic].n.toLowerCase()}` : ''}.`, `The soldiers came back after ${e.hours} hours with ${got.join(' and ') || 'nothing but stories'}${relic ? ` and ${RELICS[relic].n.toLowerCase()}` : ''}.`);
+    s.trek = null; s.trips++; const luck = (e.hours >= 24 ? 0.7 : e.hours >= 12 ? 0.35 : 0.12) + (e.strains.includes('scout') ? 0.15 : 0), relic = this.R.rand() < luck ? this.gain() : null; this.tell('Your soldiers are back', got.length > 1 ? 'A good haul' : 'Home again', `They brought ${got.join(' and ') || 'stories'}${relic ? `, and ${aRelic(relic)}` : ''}.`, `The soldiers came back after ${e.hours} hours with ${got.join(' and ') || 'nothing but stories'}${relic ? ` and ${aRelic(relic)}` : ''}.`);
   }
   // ---- relics: three at a time. A fourth has to be swapped in, or left.
   gain() { const s = this.s; if (!s.open.relic) { s.open.relic = this.now(); } if (s.off.relic || s.spare) return null; const pool = Object.keys(RELICS).filter(k => !s.relics.includes(k)); if (!pool.length) return null; const k = this.pick(pool); if (s.relics.length < 3) s.relics.push(k); else s.spare = k; return k; }
@@ -207,7 +209,7 @@ class Parts {
   decide(will) { this.R.change(() => { if (this.s.giant) this.s.giant.will = will; }); }
   passed() {
     const s = this.s, g = this.R.g, G = s.giant; s.giant = null; if (G.will === 'learn') { s.lessons++; this.tell('The giant has gone', 'They watched it', 'The food chain makes 5% more in this world.', 'The giant crossed over and went on. The swarm copied how it walked.'); return; }
-    s.hunted++; if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); for (const n of ['meat', ...CHAIN]) { const u = g.unit(n), v = u.velocity().times(3600 * 7); if (v.greaterThan(0) && (n === 'meat' || this.R.owned(n))) u._addCount(v); } const relic = this.R.rand() < 0.5 ? this.gain() : null; this.tell('The giant is down', 'A feast', `Seven hours of growth in one go${relic ? `, and ${RELICS[relic].n.toLowerCase()}` : ''}.`, `The swarm brought down a giant${relic ? ` and found ${RELICS[relic].n.toLowerCase()} in it` : ''}.`);
+    s.hunted++; if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); for (const n of ['meat', ...CHAIN]) { const u = g.unit(n), v = u.velocity().times(3600 * 7); if (v.greaterThan(0) && (n === 'meat' || this.R.owned(n))) u._addCount(v); } const relic = this.R.rand() < 0.5 ? this.gain() : null; this.tell('The giant is down', 'A feast', `Seven hours of growth in one go${relic ? `, and ${aRelic(relic)}` : ''}.`, `The swarm brought down a giant${relic ? ` and found ${aRelic(relic)} in it` : ''}.`);
   }
 
   // ---- special chambers, and who they are next to
@@ -265,11 +267,12 @@ class Parts {
   look() { return this.has('solid') ? this.s.look || 0 : 0; }
 
   // ---- time going by
-  pass() {
-    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; this.harden(Math.min(1, dt / DAY)); if (!s.arrived) s.arrived = now;
-    if (h > 0.5) { this.lean('patient', Math.min(20, h * 1.2)); }
-    this.unfold(now); if (this.has('rival')) {
-      const v = s.rival; if (v) { v.line = Math.min(100, v.line + this.push() * h); if (v.line >= 100) { s.rival = null; s.beaten++; s.nextRival = now + (1.5 + R.rand() * 2) * DAY; R.change(() => { s.trophies[v.strain] = (s.trophies[v.strain] || 0) + 1; }); if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); const relic = R.rand() < 0.35 ? this.gain() : null; this.tell(v.old ? `${v.name} has given way, again` : `${v.name} has given way`, 'The land is yours', `You learned from their ${STRAINS[v.strain].n.toLowerCase()}s${relic ? `, and took ${RELICS[relic].n.toLowerCase()}` : ''}.`, `${v.name}, the rival colony, gave way after ${Math.max(1, Math.round((now - v.at) / DAY))} days.`); } }
+  // away: this is being worked out afterwards. What belongs to a visit, not to the hours, waits until the end
+  pass(away) {
+    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; if (!s.arrived) s.arrived = now; s.owed = Math.min((s.owed || 0) + dt, 90 * DAY);
+    if (!away) { const d = s.owed; s.owed = 0; this.harden(Math.min(1, d / DAY)); if (d / HOUR > 0.5) this.lean('patient', Math.min(20, d / HOUR * 1.2)); this.unfold(now); }
+    if (this.has('rival')) {
+      const v = s.rival; if (v) { v.line = Math.min(100, v.line + this.push() * h); if (v.line >= 100) { s.rival = null; s.beaten++; s.nextRival = now + (1.5 + R.rand() * 2) * DAY; R.change(() => { s.trophies[v.strain] = (s.trophies[v.strain] || 0) + 1; }); if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); const relic = R.rand() < 0.35 ? this.gain() : null; this.tell(v.old ? `${v.name} has given way, again` : `${v.name} has given way`, 'The land is yours', `You learned from their ${STRAINS[v.strain].n.toLowerCase()}s${relic ? `, and took ${aRelic(relic)}` : ''}.`, `${v.name}, the rival colony, gave way after ${Math.max(1, Math.round((now - v.at) / DAY))} days.`); } }
       else if (now > s.nextRival) { this.settle(now); this.tell(s.rival.old ? 'You know this swarm' : 'A rival colony', s.rival.name, s.rival.old ? 'You left it behind once. It has followed you here.' : 'It has settled just past your border.'); }
     }
     if (s.trek && now >= s.trek.to) R.change(() => this.back());
@@ -285,7 +288,7 @@ class Parts {
     if (this.has('matriarch') && s.queen) { const age = (now - s.queen.born) / DAY, due = [3, 8, 15, 25, 40, 60].filter(d => age >= d).length; if (due > (s.queen.aged || 0)) { s.queen.aged = due; let q; R.change(() => { q = this.grace(); }); this.tell(`${s.queen.name} is ${Math.floor(age)} days old`, q.n, `From now on, ${q.t}.`); } }
     if (this.has('sleeper')) { const v = this.showing(); if (v > s.shown) s.shown = v; const step = Math.floor(s.shown * 5); if (step > s.toldShown) { s.toldShown = step; this.note(['', 'There is a curve in the ground under the egg.', 'The curve under the egg goes further than you thought. It has ribs.', 'It is one long shape, wound around itself.', 'The shape under the egg is warm.', 'It is awake.'][step]); } }
     if (this.has('map') && s.worlds.length && now - s.gift > DAY) { const d = Math.min(3, Math.floor((now - s.gift) / DAY)), w = this.pick(s.worlds), k = 600 * d * Math.min(12, s.worlds.length); s.gift = now; R.change(() => { for (const n of ['meat', 'larva', 'territory']) { const v = R.g.unit(n).velocity().times(k); if (v.greaterThan(0)) R.g.unit(n)._addCount(v); } }); this.note(`${w.name} sent something.`); }
-    if (this.has('whisper')) { const today = R.g.now.toDateString(); if (s.whisper !== today) { s.whisper = today; this.note('~' + WHISPERS[(R.st.days * 5 + s.worlds.length) % WHISPERS.length]); } }
+    if (this.has('whisper')) { const today = R.g.now.toDateString(); if (s.whisper !== today) { s.whisper = today; this.note('~' + WHISPERS[(Math.floor(now / DAY) * 5 + s.worlds.length) % WHISPERS.length]); } }
     if (this.has('snaps') && now - (s.snapped || 0) > 20 * 60e3) { s.snapped = now; this.snap(); }
     const t = this.goalThing(); if (t && t.isCostMet()) { const q = s.goal, name = q.up ? t.type.label : t.unittype.label; s.goal = null; try { if (q.up) t.buy(1); else t.buy(new R.D(1)); R.root.$emit('command', q.up ? { quiet: true, name: 'buyUpgrade', upgradename: q.up, num: 1 } : { name: 'buyUnit', unitname: q.unit, num: 1, twinnum: +t.twinMult() || 1 }); this.tell('What you were saving for', name.charAt(0).toUpperCase() + name.slice(1), q.up ? 'The upgrade is done.' : 'It has hatched.'); } catch (e) { } }
   }
