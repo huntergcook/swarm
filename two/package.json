@@ -1,0 +1,12 @@
+{
+  "name": "swarm-to-scale-2",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
