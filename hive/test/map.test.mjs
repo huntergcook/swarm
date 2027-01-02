@@ -39,3 +39,11 @@ test('every kind is a little bigger than the one before, and nobody changes size
     const more = sizes(l.map(q => ({ ...q, laps: q.laps + 1 })), army); more.forEach((v, i) => assert.ok(v <= s[i] * 1.0001 && v >= s[i] * 0.95)); // ten times as many of everything: at most a twentieth finer
   }
 });
+
+const organs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/organs.js'), 'utf8'); vm.runInNewContext(organs.slice(organs.indexOf('const DIGS'), organs.indexOf('const golden')) + ';globalThis.DIGS = DIGS;', ctx);
+test('every kind of hive has a map of its own, with everything on it and nothing in the way of anything else', () => {
+  const shape = {}; for (const k of Object.keys(ctx.DIGS)) for (let w = 0; w < 4; w++) { const P = layout(mapOf(1.7e12 + w * 7.7e9, w), null, ctx.DIGS[k]), l = [...P.rooms.values()], chain = l.filter(c => c.kind === 'chain'); assert.equal(chain.length, 20, `${k} ${w}: ${chain.length} rooms`); assert.ok(l.length > 48, `${k} ${w}: ${l.length}`);
+    for (let i = 0; i < l.length; i++) { assert.ok(dist(l[i].x, l[i].y) > DEN + l[i].p, 'clear of the egg'); for (let j = 0; j < i; j++) assert.ok(dist(l[i].x - l[j].x, l[i].y - l[j].y) > l[i].p + l[j].p, `${k} ${w}: ${l[i].key} and ${l[j].key}`); for (const q of l[i].pts) for (const o of l) if (o !== l[i] && o.key !== l[i].of) assert.ok(dist(o.x - q[0], o.y - q[1]) > o.p, `${k} ${w}: the way to ${l[i].key} goes through ${o.key}`); }
+    let xx = 0, yy = 0, xy = 0; for (const c of chain) { xx += c.x * c.x; yy += c.y * c.y; xy += c.x * c.y; } const d = Math.sqrt((xx - yy) ** 2 + 4 * xy * xy), long = Math.sqrt((xx + yy + d) / (xx + yy - d)); (shape[k] = shape[k] || []).push([long, Math.max(...chain.map(c => dist(c.x, c.y)))]); }
+  const mean = (k, i) => shape[k].reduce((a, q) => a + q[i], 0) / shape[k].length; assert.ok(mean('march', 0) > mean('garden', 0) * 1.2, `a march is long: ${mean('march', 0)} to ${mean('garden', 0)}`); assert.ok(mean('signal', 1) > mean('brood', 1), 'and a signal spread out');
+});

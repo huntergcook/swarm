@@ -270,7 +270,7 @@ class Parts {
   // ---- time going by
   // away: this is being worked out afterwards. What belongs to a visit, not to the hours, waits until the end
   pass(away) {
-    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; if (!s.arrived) s.arrived = now; s.owed = Math.min((s.owed || 0) + dt, 90 * DAY);
+    const s = this.s, R = this.R, now = this.now(), was = s.at || now; if (now - was < 1500 && s.at) return; s.at = now; const dt = Math.min(now - was, 90 * DAY), h = dt / HOUR; if (!s.arrived) s.arrived = now; s.owed = Math.min((s.owed || 0) + dt, 90 * DAY); R.natureLive();
     if (!away) { const d = s.owed; s.owed = 0; this.harden(Math.min(1, d / DAY)); if (d / HOUR > 0.5) this.lean('patient', Math.min(20, d / HOUR * 1.2)); this.unfold(now); }
     if (this.has('rival')) {
       const v = s.rival; if (v) { v.line = Math.min(100, v.line + this.push() * h); if (v.line >= 100) { s.rival = null; s.beaten++; s.nextRival = now + (1.5 + R.rand() * 2) * DAY; R.change(() => { s.trophies[v.strain] = (s.trophies[v.strain] || 0) + 1; }); if (s.queen) s.queen.scars = Math.min(6, s.queen.scars + 1); const relic = R.rand() < 0.35 ? this.gain() : null; this.tell(v.old ? `${v.name} has given way, again` : `${v.name} has given way`, 'The land is yours', `You learned from their ${STRAINS[v.strain].n.toLowerCase()}s${relic ? `, and took ${aRelic(relic)}` : ''}.`, `${v.name}, the rival colony, gave way after ${Math.max(1, Math.round((now - v.at) / DAY))} days.`); } }

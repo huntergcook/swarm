@@ -47,9 +47,9 @@ class Field {
   afresh() { this.haste = true; this.paved = this.paving = this.sketch = this.spare_ = this.plates = this.pile = this.before = null; this.relay = true; }
   // Where the view rests: the whole of the land while that fits, and after that the newest room, with as much of the way back to the egg as there is space for.
   aim(now) {
-    const { cam, colony, w, scale } = this; if (!w || !colony.rooms.size) return; const [top, end] = this.open, fw = w - 16, fh = end - top, box = this.bounds(), W = box[2] - box[0], H = box[3] - box[1], fit = Math.min(fw / W, fh / H);
+    const { cam, colony, w, scale } = this; if (!w) return; const [top, end] = this.open; if (!colony.rooms.size) { cam.home = this.veer || { x: 0, y: -((top + end) / 2 - this.h / 2) / scale, z: scale }; cam.z0 = scale; cam.min = Math.min(cam.home.z, scale * 0.6) * 0.95; if (now) { cam.resting = true; cam.pin = null; cam.x = cam.home.x; cam.y = cam.home.y; cam.z = cam.zTo = cam.home.z; } return; } const fw = w - 16, fh = end - top, box = this.bounds(), W = box[2] - box[0], H = box[3] - box[1], fit = Math.min(fw / W, fh / H);
     const n = [...colony.rooms.values()].filter(c => !c.army && !c.hall && !c.gone).sort((a, b) => CHAIN.indexOf(b.name) - CHAIN.indexOf(a.name))[0] || { x: 0, y: 0, full: NEST }, R = n.full * 1.2 + 8, E = this.nest * 0.72, both = Math.min(fw / (Math.max(E, n.x + R) - Math.min(-E, n.x - R)), fh / (Math.max(E, n.y + R) - Math.min(-E, n.y - R))), tier = Math.max(0, CHAIN.indexOf(n.name)), one = scale * BIG / girth(tier), least = one * (0.53 + 0.014 * tier), z = clamp(fit, clamp(both, least, least * 1.2), one), axis = (i, room) => { const a = box[i], b = box[i + 2], half = room / z / 2, me = i ? n.y : n.x; if (b - a <= half * 2) return (a + b) / 2; const mid = (Math.min(-E, me - R) + Math.max(E, me + R)) / 2, lo = me + R - half, hi = me - R + half; return clamp(clamp(mid, Math.min(lo, hi), Math.max(lo, hi)), a + half, b - half); };
-    const x = axis(0, fw), y = axis(1, fh) - ((top + end) / 2 - this.h / 2) / z, was = this.aimed; cam.land = box; cam.free = { w: fw, h: fh, dy: (top + end) / 2 - this.h / 2 }; cam.min = Math.min(z * 0.98, fit * 0.94); if (!now && was && Math.abs(z / was.z - 1) < 0.025 && Math.hypot(x - was.x, y - was.y) * z < 9) return; this.aimed = cam.home = { x, y, z }; cam.z0 = z; if (now) { cam.resting = true; cam.pin = null; cam.x = x; cam.y = y; cam.z = cam.zTo = z; }
+    const x = axis(0, fw), y = axis(1, fh) - ((top + end) / 2 - this.h / 2) / z, was = this.aimed; cam.land = box; cam.free = { w: fw, h: fh, dy: (top + end) / 2 - this.h / 2 }; cam.min = Math.min(z * 0.98, fit * 0.94); if (!now && !this.veer === !this.veered && was && Math.abs(z / was.z - 1) < 0.025 && Math.hypot(x - was.x, y - was.y) * z < 9) return; this.veered = this.veer; this.aimed = cam.home = this.veer || { x, y, z }; cam.z0 = z; if (this.veer) cam.min = Math.min(cam.min, this.veer.z * 0.95); if (now) { cam.resting = true; cam.pin = null; cam.x = x; cam.y = y; cam.z = cam.zTo = z; }
   }
   // how far the land goes: left, top, right, bottom
   bounds() {
@@ -83,7 +83,7 @@ class Field {
   // list: { name, laps (log10 of the count), count, age (0 = newest kind), army, makes, label, sum }
   set(list, territory) {
     this.told = [list, territory]; if (!this.w) return; // no ground to stand on yet
-    if (!this.settled || !this.colony.plan) this.colony.chart(this.extra.land || 0, this.extra.world || 0, this.side ? this.surface() : null);
+    if (!this.settled || !this.colony.plan) this.colony.chart(this.extra.land || 0, this.extra.world || 0, this.side ? this.surface() : null, (this.extra.nature || {}).born);
     const gpu = this.dust.ready(), table = gpu ? CAPS : CAPS_ALONE, seen = new Set(), plan = this.colony.plan.rooms, border = this.side ? this.span * 2 : TAU * this.span;
     // how far the swarm has come: every factor of ten, of every kind, counts once
     const far = this.far = list.reduce((a, q) => a + q.laps, 0); this.speck = Math.max(1.9 / this.dpr, 1.5 + 1.15 * Math.exp(-far / 32));
@@ -410,7 +410,7 @@ class Field {
     const look = this.dust.lit(e.look) ? e.look : 0, few = []; for (const g of groups) { const size = g.size * z, near = z > 1.05 ? 1 - clamp((size - 230) / 200, 0, 1) : 1, list = by.get(g), s = look && !g.odd && !g.light && near > 0 && list.length && size >= 7 && this.dust.light.shape(g.skin, size * dpr); g.solid = !!s; if (s) few.push({ g, list, s, near }); }
     if (this.dust.ok) this.dust.draw(this, groups, few, e.look || 0);
     x = this.x = this.front; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    this.drawNest();
+    this.drawNest(); if (e.nature || e.fork || e.ghost) { x.save(); this.base(x); this.drawGhost(x); this.drawHeart(x); this.drawBuds(x); x.restore(); }
     let egged = false; for (const g of groups) { if (!egged && g.size > this.big * 0.2) { this.drawEgg(); egged = true; } this.drawGroup(g, by.get(g)); } if (!egged) this.drawEgg();
 
     this.base(x); this.drawEyed(x); const soil = tint(this.earth(), -0.3); for (const b of this.bits) { x.fillStyle = b.soil ? soil : PALE; x.beginPath(); x.arc(b.x, b.y, b.r * (b.home ? 1 : 1 - b.t / 0.8), 0, TAU); x.fill(); }

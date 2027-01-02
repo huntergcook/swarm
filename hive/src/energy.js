@@ -31,23 +31,30 @@ Object.assign(Rules.prototype, {
     const D = this.D, R = this, types = inj.get('upgradetypes').list, up = inj.get('Upgrade').prototype, ef = inj.get('Effect').prototype, { _totalCost: total, sumCost: sum, _addCount: add } = up, power = ef.power;
     for (const t of types) { if (NEXUS[t.name]) for (const c of t.cost) if ((c.unittype.name || c.unittype) === 'energy') c.val = NEXUS[t.name]; const s = SPELLS[t.name]; if (!s) continue; for (const c of t.cost) { c.factor = TIRE; if (s.cost) c.val = s.cost; } if (s.by) t.effect.forEach((e, i) => { e.val = s.by[i]; }); if (s.far) t.effect[0].val2 = s.far; }
     // how many have been cast before makes no difference to the price, only how tired they still are
-    up._totalCost = function (...a) { return SPELLS[this.name] ? total.call(this, new D(R.tired(this.name))) : total.apply(this, a); };
+    up._totalCost = function (...a) { return SPELLS[this.name] ? total.call(this, new D(R.tired(this.name))).map(c => ({ ...c, val: c.val.times(R.dear()) })) : total.apply(this, a); };
     up.sumCost = function (num, from) { return SPELLS[this.name] && from !== undefined ? this.cost.map(c => ({ ...c, val: c.val.times(num) })) : sum.call(this, num, from); }; // from: the engine adds up what has been spent in this world
     up._addCount = function (num) { if (SPELLS[this.name]) R.tire(this.name, +num); return add.call(this, num); };
-    ef.power = function () { const k = power.call(this), p = this.parentUpgrade && this.parentUpgrade(), s = p && SPELLS[p.name]; return s && s.most ? D.min(k, s.most / s.by[0]) : k; };
+    ef.power = function () { const k = power.call(this), p = this.parentUpgrade && this.parentUpgrade(), s = p && SPELLS[p.name]; return s && s.most ? D.min(R.mine('worm') ? k.times(1.5) : k, s.most / s.by[0]) : k; };
     const spent = this.g.ascendEnergySpent; this.g.ascendEnergySpent = function () { return spent.call(this).plus(R.st.paid || 0); }; // what being tired cost on top counts as well
   },
   // how many casts are still in them. Goes down by one every few hours, whether or not anybody is here.
-  rest_(n) { return SPELLS[n].rest * HOUR / (this.song() === 'hush' ? 2 : 1); },
+  rest_(n) { return SPELLS[n].rest * HOUR / (this.songs().includes('hush') ? 2 : 1); },
   tired(n) { const t = this.st.tired[n]; return t ? Math.max(0, t.n - Math.max(0, this.P.now() - t.at) / this.rest_(n)) : 0; },
-  tire(n, num) { const st = this.st, was = this.tired(n), one = +this.g.upgrade(n).cost[0].val; st.paid = (st.paid || 0) + one * (Math.pow(TIRE, was) * (Math.pow(TIRE, num) - 1) / (TIRE - 1) - num); st.tired = { ...st.tired, [n]: { n: was + num, at: this.P.now() } }; },
+  tire(n, num) { const st = this.st, was = this.tired(n), one = +this.g.upgrade(n).cost[0].val; st.paid = (st.paid || 0) + one * (this.dear() * Math.pow(TIRE, was) * (Math.pow(TIRE, num) - 1) / (TIRE - 1) - num); st.tired = { ...st.tired, [n]: { n: was + num, at: this.P.now() } }; this.castAt(n, num); },
   rested(n) { return this.tired(n) * this.rest_(n) / 1000; }, // seconds until it costs what it used to
   // ---- songs
   canSing() { return this.g.unit('nexus').count().greaterThanOrEqualTo(SONG_FROM); },
-  song() { const k = this.st.song; return k && SONGS[k] && this.canSing() ? k : 'none'; },
+  songs() { const st = this.st; if (!this.canSing()) return []; return [st.song, this.mine('two') ? st.song2 : null].filter(k => k && k !== 'none' && SONGS[k]); },
+  song() { return this.songs()[0] || 'none'; },
   voices() { return Math.min(5, +this.g.unit('nexus').count() || 0); },
-  sing(k) { if (!SONGS[k] || !this.canSing()) return; this.change(() => { const st = this.st, now = this.P.now(), left = Object.keys(st.tired).map(n => [n, this.tired(n)]); st.song = k; st.tired = Object.fromEntries(left.filter(q => q[1] > 0).map(([n, v]) => [n, { n: v, at: now }])); }); },
-  songFx() { const k = this.song(); return k === 'none' ? [] : [['energy', 'prod', 1 - SONG_TAKES], ...(SONGS[k].fx ? SONGS[k].fx(this.voices()) : [])]; },
+  // with room for two, each is taken up or dropped by itself
+  sing(k) {
+    if (!SONGS[k] || !this.canSing()) return; this.change(() => { const st = this.st, now = this.P.now(), left = Object.keys(st.tired).map(n => [n, this.tired(n)]), l = this.songs();
+      if (!this.mine('two') || k === 'none') { st.song = k; st.song2 = 'none'; } else if (l.includes(k)) { st.song = l.find(q => q !== k) || 'none'; st.song2 = 'none'; } else { st.song = l.length ? l[l.length - 1] : k; st.song2 = l.length ? k : 'none'; }
+      st.tired = Object.fromEntries(left.filter(q => q[1] > 0).map(([n, v]) => [n, { n: v, at: now }])); });
+  },
+  songTakes() { return this.mine('mind') ? 0 : [0, SONG_TAKES, SONG_TAKES * 1.5][this.songs().length]; },
+  songFx() { const l = this.songs(), k = this.voices() * (this.mine('over') ? 1.5 : 1); return l.length ? [['energy', 'prod', 1 - this.songTakes(), 'Songs'], ...l.flatMap(q => (SONGS[q].fx ? SONGS[q].fx(k) : []).map(f => [...f, SONGS[q].full]))] : []; },
   // the bonuses that add up instead of multiplying: each keeps its share of what they come to together
   tame(list) {
     for (const [who, stat] of [['energy', 'prod'], ['energycap', 'power']]) {

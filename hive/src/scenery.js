@@ -51,7 +51,7 @@ Object.assign(Field.prototype, {
   surface() { return TOP; },
   // what is under this point, other than the swarm
   oddAt(x, y) {
-    const e = this.extra, z = this.cam.z, near = (q, r) => q && Math.hypot(q[0] - x, q[1] - y) < r; const p = this.paleAt(); if (p && p.size * z >= 6 && Math.hypot(p.x - x, p.y - y) < p.size * 0.6 + 7 / z) return { what: 'pale' };
+    const own = this.budHit(x, y) || this.heartHit(x, y); if (own) return own; const e = this.extra, z = this.cam.z, near = (q, r) => q && Math.hypot(q[0] - x, q[1] - y) < r; const p = this.paleAt(); if (p && p.size * z >= 6 && Math.hypot(p.x - x, p.y - y) < p.size * 0.6 + 7 / z) return { what: 'pale' };
     if (e.giant && near(this.giantAt(), this.huge() * 0.48)) return { what: 'giant' }; if (e.rival && near(this.rivalAt(), this.big * 0.75)) return { what: 'rival' }; return null;
   },
   deepAt(x, y) { const e = this.extra; for (let i = 0; i < (e.dug || 0); i++) { const [bx, by] = this.buriedAt(i); if (Math.hypot(bx - x, by - y) < this.big * 0.42) return { what: 'buried', i }; } return null; },
@@ -107,7 +107,7 @@ Object.assign(Field.prototype, {
 
   // the odd ones out: the Matriarch, guests and rare insects. They have no chamber and go where they like.
   oddOnes() {
-    const e = this.extra, l = []; if (e.queen) l.push({ name: '!queen', skin: `queen~crown~scars${e.queen.scars}`, size: this.big * 0.82, want: 1 }); if (e.guest) l.push({ name: '!guest', skin: e.guest, size: this.big * 0.3, want: 4, light: true }); for (const k of e.strays || []) l.push({ name: '!' + k, skin: k, size: this.big * 0.5, want: 1 }); return l;
+    const e = this.extra, l = []; if (e.queen) l.push({ name: '!queen', skin: `queen~crown~scars${e.queen.scars}`, size: this.big * 0.82, want: 1 }); if (e.guest) l.push({ name: '!guest', skin: e.guest, size: this.big * 0.3, want: 4, light: true }); if (e.nature && NATURES[e.nature.k] && !this.side) l.push({ name: '!works_', skin: NATURES[e.nature.k].bug, size: this.big * (e.nature.k === 'visitor' ? 0.5 : 0.34), want: 3 + 3 * Math.min(2, Math.round(Object.keys(e.nature.got).length / 2)) }); for (const k of e.strays || []) l.push({ name: '!' + k, skin: k, size: this.big * 0.5, want: 1 }); return l;
   },
   // now and then the crowd makes a shape: a few seconds to gather, a while to hold it, and home again
   shape(dt) { const f = this.form; if (!f) return; f.t += dt; const hold = f.long || 8; f.k = f.t < 4 ? f.t / 4 : f.t < 4 + hold ? 1 : 1 - (f.t - 4 - hold) / 4; if (f.k <= 0 && f.t > 4) this.form = null; },

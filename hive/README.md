@@ -24,6 +24,8 @@ The whole nest is laid out before the first room is dug (`layout` in `src/colony
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
 | **Meat, larvae, territory** | Point at one, or hold it, for the short of it: who brings it in and the last hour. Press it for all of it: each kind's share, how much you had and how fast it came over ten minutes to always, and what speeds it up. |
 | **Cast, Max** | Cast a spell once, or as often as your energy allows. Every cast makes the next one of that spell cost half as much again, which wears off in 4 to 12 hours, so a little at each visit goes furthest. |
+| **The white thing beside the egg** | What kind of hive this is, once it has settled. Tap it to see how it is doing, and to harvest, raid, or answer. |
+| **White buds beside the egg** | A choice. Tap one to see what the nest would look like, and to grow it. |
 | **Song** | With two nexuses: something that goes on until you change it, for 40% of your energy. |
 | **Hold or hover** | On any insect or egg: its level, what it makes, and what all of them make together. Every upgrade is a level. |
 | **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
@@ -107,6 +109,9 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, and only the squares where something was dug or pushed are painted again |
 | `src/past.js`, `src/sources.js` | What there was and how fast it came, and the pages and bubbles that show it |
 | `src/energy.js` | What energy comes to, what spells cost and how they wear off, and songs. The limits that keep any of it from running away are all here |
+| `src/builds.js` | What kind of hive it is: the natures, their branches, and everything they do to the numbers |
+| `src/organs.js` | What each of those choices looks like in the nest, how each kind of hive digs, and their insects |
+| `src/nature.js` | The panel for choosing and tending, and the preview in the ground |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature, how it changes shape tier by tier, and the marks of each strain |
 | `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |

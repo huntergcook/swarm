@@ -72,11 +72,12 @@ class Rules {
 
   get st() {
     const s = this.s.state, h = s.hive || (s.hive = {}), fresh = { traits: {}, earned: 0, drafts: 0, offer: null, world: null, worlds: null, instinct: {}, auto: false, finds: 0, scouted: 0,
-      strains: {}, choice: {}, awake: {}, memory: {}, habits: {}, seen: { strains: {}, bonds: {} }, unread: 0, rest: 0, opened: 0, days: 0, day: '', trips: 0, tired: {}, paid: 0, song: 'none' };
+      strains: {}, choice: {}, awake: {}, memory: {}, habits: {}, seen: { strains: {}, bonds: {} }, unread: 0, rest: 0, opened: 0, days: 0, day: '', trips: 0, tired: {}, paid: 0, song: 'none', nature: null, heirs: {} };
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k];
     return h;
   }
   get p() { return this.P.s; }
+  get nature() { return this.st.nature || null; } // what kind of hive it is (builds.js)
   has(t) { return this.st.traits[t] || 0; }
   makesOf(n) { const p = this.g.unit(n).prod[0]; return p && CHAIN.includes(p.unit.name) ? p.unit.name : null; }
   // how much land you hold, as a power of ten. Buying expansions spends territory, but the border stays where it was.
@@ -98,7 +99,7 @@ class Rules {
     if (st.world) { add((GOOD[st.world.good] || {}).fx, 'This world'); add((BAD[st.world.bad] || {}).fx, 'This world'); }
     for (const n in st.strains) for (const k of st.strains[n]) for (const [who, stat, by] of (STRAINS[k] || {}).fx || []) out.push([who === 'self' ? n : who, stat, by, `${(STRAINS[k] || {}).n} strain`]);
     for (const k of this.bonds()) add(BONDS[k].fx, BONDS[k].n); for (const k in st.habits) add((HABITS[k] || {}).fx, (HABITS[k] || {}).n);
-    out.push(...this.P.fx(tell)); add(this.songFx(), SONGS[this.song()].full); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion), TRAITS.contagion.n]);
+    out.push(...this.P.fx(tell)); out.push(...this.songFx()); add(this.natureFx(), `Nature: ${((NATURES[(this.nature || {}).k]) || {}).n}`); add(this.heirFx(), 'What past hives left you'); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion), TRAITS.contagion.n]);
     return this.tame(out);
   }
   // ---- where things come from
@@ -138,12 +139,12 @@ class Rules {
       this.passing = true; const step = Math.max(HOUR, (to - from) / 400), sign = t => { at(t); return JSON.stringify(this.P.fx()); }; let a = from, was = null; for (let b = Math.ceil((from + 1) / step) * step; a < to; b += step) { const e = Math.min(b, to), now = sign((a + e) / 2); if (was !== null && now !== was) marks.add(a); was = now; a = e; }
       if (secs > 90) { marks.add(since); for (let i = 1; i < 14; i++) marks.add(Math.round(since + (to - since) * i / 14)); } const hatch = []; if (busy && secs > 60) { const n = Math.min(40, Math.floor(secs / 60)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); hatch.push(t); } }
       if (secs > 3 * 3600 && this.owned('queen')) { const n = Math.min(60, Math.floor(secs / 3600)); for (let i = 1; i < n; i++) { const t = Math.round(since + (to - since) * i / n); marks.add(t); news.add(t); } } // rivals, giants, guests and the rest keep to their own times
-      own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const long = news.size > 0; let last = from, cost = 0, done = 0; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
+      for (const t of this.natureMarks(from, to)) marks.add(t); own = Object.prototype.hasOwnProperty.call(this.s, 'save') ? this.s.save : null; this.s.save = () => { }; const long = news.size > 0; let last = from, cost = 0, done = 0; const l = [...marks].filter(t => t > from).sort((p, q) => p - q);
       const count = () => { for (const u of g.unitlist()) if (!u.unittype.disabled && u.isVisible()) had[u.name] = u.count(); }; if (since <= from) { at(from); g.cache.onUpdate(); g.now = new Date(from); count(); }
-      for (const t of l) { at((last + t) / 2); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; this.past.note(); if (t === since) count(); if (t <= since || t >= to) continue; if (news.has(t)) { at(t); this.P.pass(true); } if (!hatch.length || t < hatch[0]) continue; while (hatch.length && hatch[0] <= t) hatch.shift();
+      for (const t of l) { at((last + t) / 2); this.hearten(); g.cache.onUpdate(); g.now = new Date(t); g.reify(); last = t; this.past.note(); if (t === since) count(); if (t <= since || t >= to) continue; if (news.has(t)) { at(t); this.P.pass(true); } if (!hatch.length || t < hatch[0]) continue; while (hatch.length && hatch[0] <= t) hatch.shift();
         // a slow machine hatches in fewer, larger steps, but never stops before the end
         const a0 = performance.now(); this.act(); cost += performance.now() - a0; done++; const afford = Math.max(2, Math.floor((1400 - cost) / (cost / done))); if (done >= 3 && hatch.length > afford) { const keep = new Set(); for (let i = 0; i < afford; i++) keep.add(hatch[Math.floor((i + 0.5) * hatch.length / afford)]); hatch.splice(0, hatch.length, ...hatch.filter(q => keep.has(q))); } }
-      const say = this.p.say; if (long && say.length > 2) say.splice(0, say.length - 2); // the diary has the rest
+      this.hearten(); const say = this.p.say; if (long && say.length > 2) say.splice(0, say.length - 2); // the diary has the rest
     } finally { at(null); if (own) this.s.save = own; else delete this.s.save; g.now = new Date(to); g.cache.onUpdate(); this.passing = passing; } this.s.save();
     if (secs <= 90) return null; const gains = []; for (const n in had) { const d = g.unit(n).count().minus(had[n]); if (d.greaterThan(0)) gains.push({ n, d }); } return { secs, gains };
   }
@@ -220,6 +221,8 @@ class Rules {
     const st = this.st; if (st.offer && st.offer.length && st.offer.every(k => TRAITS[k] && this.has(k) < TRAITS[k].max)) return st.offer; if (this.due() < 1) return null;
     const pool = Object.keys(TRAITS).filter(k => this.room(k)), offer = [];
     while (offer.length < (st.habits.path ? 4 : 3) && pool.length) offer.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]);
+    // a hive with a nature of its own is always offered something that suits it, while there is anything
+    const suits = this.nature ? NATURES[this.nature.k].likes : [], more = pool.filter(k => suits.includes(k)); if (more.length && !offer.some(k => suits.includes(k))) offer[Math.floor(this.rand() * offer.length)] = more[Math.floor(this.rand() * more.length)];
     this.hold(); return (st.offer = offer);
   }
   adapt(k) {
@@ -246,15 +249,15 @@ class Rules {
   choices() { const l = this.worlds().slice(), st = this.st; if (this.P.has('dare')) { const d = DARES[st.trips % DARES.length]; if (!st.dared || st.dared.dare !== d.id) { st.dared = { name: this.worldName(), dare: d.id, bonus: 1.2 }; this.hold(); } l.push(st.dared); } return l; }
   // keep: one adaptation the swarm will remember in every world after this one
   keepable() { return Object.keys(this.st.traits).filter(k => TRAITS[k] && (this.st.memory[k] || 0) < TRAITS[k].max); }
-  ascend(i, commands, keep) {
+  ascend(i, commands, keep, kind) {
     const g = this.g, w = this.choices()[i], from = this.st.world;
     if (!g.unit('energy').count().greaterThanOrEqualTo(g.ascendCost())) throw new Error('We require more resources');
     const extra = g.unit('premutagen').count().times(w.bonus).floor();
-    this.P.left(from); commands.ascend({ game: g });
+    this.P.left(from); this.bequeath(); commands.ascend({ game: g });
     this.change(() => {
       if (!extra.isZero()) g.unit('mutagen')._addCount(extra);
       const st = this.st; if (keep && this.keepable().includes(keep)) st.memory[keep] = (st.memory[keep] || 0) + 1;
-      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, founded: Date.now(), offer: null, drafts: 1, earned: 0, tired: {}, paid: 0 });
+      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, founded: Date.now(), offer: null, drafts: 1, earned: 0, tired: {}, paid: 0, nature: null }); if (kind) this.settleAs(kind, true);
     });
     return w;
   }
@@ -321,7 +324,7 @@ class Rules {
     return done;
   }
   tick(dt) {
-    if ((this.warm = (this.warm || 0) + dt) > 3) { this.warm = 0; this.cool(); } this.clock += dt; if (this.clock < 8) return null; this.clock = 0;
+    if ((this.warm = (this.warm || 0) + dt) > 3) { this.warm = 0; this.cool(); this.natureLive(); if ((this.turns = (this.turns || 0) + 1) % 5 === 0) this.natureTurn(); } this.clock += dt; if (this.clock < 8) return null; this.clock = 0;
     return this.st.auto || Object.keys(this.st.instinct).length ? this.act() : null;
   }
 }

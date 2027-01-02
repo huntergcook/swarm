@@ -353,3 +353,11 @@ dialog:not([open]) { opacity: 0; scale: .97; pointer-events: none; } dialog:not(
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; } .title.on { opacity: 0; } }
 @media (max-height: 640px) { .egg i { width: 44px; height: 53px; margin-bottom: 11px; } .egg canvas { width: 36px; height: 36px; } .egg .made { width: 22px; height: 22px; } .egg small { display: none; } .tray { min-height: 96px; } .pills { margin-bottom: 8px; } }
 @media (max-height: 460px) { .have b { font-size: 34px; } .have span, .stats { font-size: 14px; } .ink, .pale { height: 36px; font-size: 15px; } .pills { min-height: 0; } .foot { padding-bottom: 8px; } .hive { top: 0; border-radius: 0; } .open .egg b { font-size: 11.5px; letter-spacing: -.03em; } }
+
+/* choosing what the hive becomes: a panel low enough to see the nest change behind it */
+.nature { z-index: 7; bottom: max(10px, env(safe-area-inset-bottom)); padding: 12px 16px 14px; width: min(420px, calc(100% - 20px)); max-height: 56dvh; } .nature .natal { display: flex; align-items: center; gap: 10px; min-height: 34px; } .nature .natal b { flex: 1; font-size: 18px; font-weight: 750; font-stretch: 92%; } .nature canvas { border-radius: 50%; background: var(--ground); }
+.nature p { margin: 6px 0 0; line-height: 1.32; font-size: 15px; } .nature .soft { color: var(--soft); font-size: 14px; } .nature .acts { margin-top: 12px; gap: 8px; } .nature .gauge { margin: 9px 0 0; }
+.nature .acts button { height: 38px; padding: 0 15px; border-radius: 19px; font-size: 14.5px; } .nature .chip { background: var(--quiet); font-weight: 700; } .nature .chip[aria-pressed=true] { background: var(--ink); color: #fff; } .nature button:disabled { opacity: .45; }
+.nature .x { width: 34px; height: 34px; margin: 0 -6px 0 0; } .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px -4px 2px; } .kinds button { display: grid; justify-items: center; gap: 3px; padding: 6px 0 6px; border-radius: 14px; font-size: 13px; font-weight: 650; } .kinds button[aria-pressed=true] { background: var(--quiet); }
+.close .nature, .still .nature, .replaying .nature { display: none; }
+.list .far_ b { color: var(--soft); }
