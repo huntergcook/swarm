@@ -4,9 +4,13 @@
 // dug from the one before it, so families stay together, but now and then a new gallery starts somewhere else. What is on the map is only where things may go: how far each room and tunnel has got is up to whoever is digging
 // it (works.js), a bite at a time. Everything here is measured from the egg, in steps that are the same on every screen.
 
-// How big everyone is. Each creature is a little bigger than the one it came after, and stays that size: nobody gets smaller
-// because something new has hatched. Its room is dug to measure, so every new one needs more ground than the last.
+// How much ground each kind is given: a little more than the one before it, so every new one needs a larger room.
 const girth = i => 40 * Math.pow(1.062, Math.max(0, i)), brawn = j => 30 * Math.pow(1.055, Math.max(0, j)); // the food chain, and soldiers
+// And how big everyone is. Every kind is somewhat bigger than the one it came after, never more than STEP times, whatever the numbers:
+// a new creature is plainly the next one in the family, not a giant among specks. As a kind multiplies it gets finer, very slowly
+// (a twentieth for every ten times as many), so the older ones are the densest. kinds: { i, laps } from the oldest up; army: soldiers.
+const STEP = 1.42, FINE = 0.02;
+const sizes = (kinds, army) => { let p = 0, at = -1; return kinds.map(({ i, laps }) => { const whole = army ? Math.min(brawn(i), 15 * Math.pow(1.11, i)) : Math.min(girth(i), 20 * Math.pow(1.12, i)); let s = Math.max(whole * Math.pow(10, -FINE * laps), 5 * Math.pow(1.045, i)); if (p) s = clamp(s, p * 1.04, p * Math.pow(STEP, i - at)); p = s; at = i; return s; }); };
 const DEN = 138, TOP = -250; // the egg chamber grows from NEST to this as its eggs do; and where the surface is when the nest is seen from the side
 const NEST = 92, SIDES = 8, WALL = 32; // the floor kept clear round the egg, the most side ways one kind can have, and the directions a wall is dug in
 const rough = (i, k = 1) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };

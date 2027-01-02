@@ -1,9 +1,9 @@
 // The swarm on screen. One flat colour, black bugs, and one rule: black eats white.
 // It is a picture of the game, not a way to play it: the swarm forages and hunts by itself,
 // and nothing that happens here changes a number.
-// Everyone is as big as their kind is, for good: a new creature never makes the others smaller. It is
-// bigger than they are, so it needs a bigger room, wider tunnels and more land, and the view steps
-// back to take all of that in. A kind only squeezes up when there are too many of it for its own room.
+// Every kind is somewhat bigger than the one before it, and nobody changes size because something new
+// has hatched (see sizes in colony.js). A new kind needs a bigger room, wider tunnels and more land,
+// and the view steps back to take all of that in.
 // Zoom in and it runs the other way: ants become giants, and time slows so you can watch them.
 
 const GROUNDS = ['#f2b632', '#ef8a3e', '#ea6f5c', '#e0769f', '#ab84da', '#7896ec', '#4baada', '#37b5a2', '#72bb58', '#bccd3f'];
@@ -21,9 +21,6 @@ const turnTo = (a, b, f) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; 
 const RIM = 96, BIG = 54, REACH = 300; // directions the border is worked out for; the newest creature at full size; and what the border is measured in
 // how much of a room is taken up when it is full: the small stand closer than the large
 const packed = size => clamp(1.02 - size / 78, 0.38, 0.96);
-
-// How much smaller a kind gets as its own numbers fill its room: fewer than fit, not at all; after that down to about half, and then slowly on.
-const crowded = laps => Math.max(0.14, 0.55 * Math.pow(10, -0.035 * laps));
 
 class Field {
   // three layers: the ground and what lies on it, the crowd, and the bugs you can tell apart
@@ -51,7 +48,7 @@ class Field {
   // Where the view rests: the whole of the land while that fits, and after that the newest room, with as much of the way back to the egg as there is space for.
   aim(now) {
     const { cam, colony, w, scale } = this; if (!w || !colony.rooms.size) return; const [top, end] = this.open, fw = w - 16, fh = end - top, box = this.bounds(), W = box[2] - box[0], H = box[3] - box[1], fit = Math.min(fw / W, fh / H);
-    const n = [...colony.rooms.values()].filter(c => !c.army && !c.hall && !c.gone).sort((a, b) => CHAIN.indexOf(b.name) - CHAIN.indexOf(a.name))[0] || { x: 0, y: 0, full: NEST }, R = n.full * 1.2 + 8, E = this.nest * 0.72, both = Math.min(fw / (Math.max(E, n.x + R) - Math.min(-E, n.x - R)), fh / (Math.max(E, n.y + R) - Math.min(-E, n.y - R))), tier = Math.max(0, CHAIN.indexOf(n.name)), one = scale * BIG / girth(tier), least = one * (0.46 + 0.016 * tier), z = clamp(fit, clamp(both, least, least * 1.2), one), axis = (i, room) => { const a = box[i], b = box[i + 2], half = room / z / 2, me = i ? n.y : n.x; if (b - a <= half * 2) return (a + b) / 2; const mid = (Math.min(-E, me - R) + Math.max(E, me + R)) / 2, lo = me + R - half, hi = me - R + half; return clamp(clamp(mid, Math.min(lo, hi), Math.max(lo, hi)), a + half, b - half); };
+    const n = [...colony.rooms.values()].filter(c => !c.army && !c.hall && !c.gone).sort((a, b) => CHAIN.indexOf(b.name) - CHAIN.indexOf(a.name))[0] || { x: 0, y: 0, full: NEST }, R = n.full * 1.2 + 8, E = this.nest * 0.72, both = Math.min(fw / (Math.max(E, n.x + R) - Math.min(-E, n.x - R)), fh / (Math.max(E, n.y + R) - Math.min(-E, n.y - R))), tier = Math.max(0, CHAIN.indexOf(n.name)), one = scale * BIG / girth(tier), least = one * (0.53 + 0.014 * tier), z = clamp(fit, clamp(both, least, least * 1.2), one), axis = (i, room) => { const a = box[i], b = box[i + 2], half = room / z / 2, me = i ? n.y : n.x; if (b - a <= half * 2) return (a + b) / 2; const mid = (Math.min(-E, me - R) + Math.max(E, me + R)) / 2, lo = me + R - half, hi = me - R + half; return clamp(clamp(mid, Math.min(lo, hi), Math.max(lo, hi)), a + half, b - half); };
     const x = axis(0, fw), y = axis(1, fh) - ((top + end) / 2 - this.h / 2) / z, was = this.aimed; cam.land = box; cam.free = { w: fw, h: fh, dy: (top + end) / 2 - this.h / 2 }; cam.min = Math.min(z * 0.98, fit * 0.94); if (!now && was && Math.abs(z / was.z - 1) < 0.025 && Math.hypot(x - was.x, y - was.y) * z < 9) return; this.aimed = cam.home = { x, y, z }; cam.z0 = z; if (now) { cam.resting = true; cam.pin = null; cam.x = x; cam.y = y; cam.z = cam.zTo = z; }
   }
   // how far the land goes: left, top, right, bottom
@@ -92,13 +89,14 @@ class Field {
     const far = this.far = list.reduce((a, q) => a + q.laps, 0); this.speck = Math.max(1.9 / this.dpr, 1.5 + 1.15 * Math.exp(-far / 32));
     const plot = q => { const p = plan.get(q.army ? 'a' + ARMY.indexOf(q.name) : 'c' + CHAIN.indexOf(q.name)); return p ? p.plot : 50; }, holds = (q, size) => Math.PI * q.plot * q.plot * packed(size) / this.ground_(size, q.bulk);
     const top = list.find(q => !q.army && !q.age); this.tier = top ? CHAIN.indexOf(top.name) : 0; this.grownTo = 1 + (DEN / NEST - 1) * this.tier / (CHAIN.length - 1); if (!this.settled) this.grow(99);
+    const big = new Map(); for (const army of [false, true]) { const names = army ? ARMY : CHAIN, l = list.filter(q => !!q.army === army).map(q => ({ name: q.name, i: names.indexOf(q.name), laps: q.laps })).sort((a, b) => a.i - b.i); sizes(l, army).forEach((v, k) => big.set(l[k].name, v)); }
     let asked = 0; for (const q of list) {
-      // everyone is as big as their kind is, and lives in a room made to measure. When it is full they squeeze up, for their own sake and nobody else's; when that no longer helps, the rest are not drawn.
-      q.plot = plot(q); q.due = due(q.count, q.laps); const whole = (q.army ? brawn(ARMY.indexOf(q.name)) : girth(CHAIN.indexOf(q.name))) * (q.bulk || 1); let size = whole; const walk = q.army ? border * 7 * Math.pow(0.75, q.age) : 0, all = s => holds(q, s) + walk / this.ground_(s, q.bulk); for (let i = 0; i < 3; i++) size = clamp(size * Math.sqrt(all(size) / q.due), whole * crowded(q.laps), whole); q.size = size; q.n = Math.min(q.due, all(size));
+      // everyone lives in a room made to measure. When it is full, the rest are not drawn.
+      q.plot = plot(q); q.due = due(q.count, q.laps); const size = q.size = (big.get(q.name) || 20) * (q.bulk || 1), walk = q.army ? border * 7 * Math.pow(0.75, q.age) : 0; q.n = Math.min(q.due, holds(q, size) + walk / this.ground_(size, q.bulk));
       let cap = table[q.army ? 'army' : 'chain'][q.age] || 0; if (q.size > 30) cap = Math.max(cap, 140); if (gpu && q.size < 9 && q.n > 40) cap = 0; // too small to tell apart: all of them go to the crowd
       seen.add(q.name);
       let g = this.groups.get(q.name); if (!g) this.groups.set(q.name, g = { name: q.name, size: 0, dust: 0, front: 0, dustTo: 0, army: q.army, hatch: this.settled ? 4 : 0, guests: 0, space: this.settled ? 0 : 1 });
-      const n = Math.max(1, Math.round(q.n)); g.alive = true; g.flow = size * 14 < q.plot; g.need = Math.max(size * 1.1, q.plot * (q.army ? 0.42 + 0.58 * (1 - Math.exp(-q.laps / 4)) : 0.6 + 0.4 * (1 - Math.exp(-q.laps / 5))), Math.sqrt(Math.min(n * (q.army ? 0.45 : 1), holds(q, size)) * this.ground_(size, q.bulk) / Math.PI / packed(size))); const drop = g.count !== undefined && q.count < g.count * 0.98; if (drop) g.leave = true; else if (q.count > (g.count || 0)) g.leave = false; Object.assign(g, { age: q.age, bulk: q.bulk || 1, count: q.count, laps: q.laps, fast: q.fast || 0, twins: q.twins || 0, makes: q.makes, label: q.label, sumOf: q.sumOf, skin: q.skin || q.name, want: Math.min(n, Math.round(cap * this.roomy * this.load)) });
+      const n = Math.max(1, Math.round(q.n)); g.alive = true; g.flow = size * 12 < q.plot; g.need = Math.max(size * 1.1, q.plot * (q.army ? 0.42 + 0.58 * (1 - Math.exp(-q.laps / 4)) : 0.45 + 0.55 * (1 - Math.exp(-q.laps / 4))), Math.sqrt(Math.min(n * (q.army ? 0.45 : 1), holds(q, size)) * this.ground_(size, q.bulk) / Math.PI / packed(size))); const drop = g.count !== undefined && q.count < g.count * 0.98; if (drop) g.leave = true; else if (q.count > (g.count || 0)) g.leave = false; Object.assign(g, { age: q.age, bulk: q.bulk || 1, count: q.count, laps: q.laps, fast: q.fast || 0, twins: q.twins || 0, makes: q.makes, label: q.label, sumOf: q.sumOf, skin: q.skin || q.name, want: Math.min(n, Math.round(cap * this.roomy * this.load)) });
       g.sizeTo = q.size; if (!g.size) g.size = g.sizeTo; g.ask = gpu ? n - g.want : 0; asked += g.ask;
     }
     for (const o of this.oddOnes()) { seen.add(o.name); let g = this.groups.get(o.name); if (!g) this.groups.set(o.name, g = { name: o.name, size: o.size, dust: 0, front: 0, dustTo: 0, army: false, hatch: 0, guests: 0, odd: true }); Object.assign(g, { age: 0, sizeTo: o.size, skin: o.skin, want: o.want, light: o.light, ask: 0 }); }
