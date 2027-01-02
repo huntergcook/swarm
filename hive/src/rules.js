@@ -208,12 +208,17 @@ class Rules {
     const got = reached - st.earned; if (!(got > 0)) return 0;
     st.earned = reached; st.drafts += got; return got;
   }
+  // how many more times this one can be taken, how many that makes together, and how many of those are due now.
+  // There is an end to them: once you have them all, more meat brings no more of them.
+  room(k) { const t = TRAITS[k]; return t && (!t.need || this.owned(t.need)) ? Math.max(0, t.max - this.has(k)) : 0; }
+  spare() { return Object.keys(TRAITS).reduce((a, k) => a + this.room(k), 0); }
+  left() { return Object.keys(TRAITS).reduce((a, k) => a + Math.max(0, TRAITS[k].max - this.has(k)), 0); } // the same, with those that wait for a creature you do not have yet
+  due() { const st = this.st; return Math.min(Math.max(st.drafts, st.offer ? 1 : 0), this.spare()); }
   draft() {
-    const st = this.st; if (st.offer && st.offer.every(k => TRAITS[k])) return st.offer; if (st.drafts < 1) return null;
-    const pool = Object.keys(TRAITS).filter(k => this.has(k) < TRAITS[k].max && (!TRAITS[k].need || this.owned(TRAITS[k].need))), offer = [];
+    const st = this.st; if (st.offer && st.offer.length && st.offer.every(k => TRAITS[k] && this.has(k) < TRAITS[k].max)) return st.offer; if (this.due() < 1) return null;
+    const pool = Object.keys(TRAITS).filter(k => this.room(k)), offer = [];
     while (offer.length < (st.habits.path ? 4 : 3) && pool.length) offer.push(pool.splice(Math.floor(this.rand() * pool.length), 1)[0]);
-    this.hold(); if (!offer.length) { st.drafts = 0; return null; }
-    return (st.offer = offer);
+    this.hold(); return (st.offer = offer);
   }
   adapt(k) {
     const st = this.st; if (!st.offer || !st.offer.includes(k)) return false;

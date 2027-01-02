@@ -87,3 +87,9 @@ test('casting as often as the energy allows is the same as casting one by one', 
   const run = many => { const a = world(); a.set({ nexus: 5, energy: 30000, drone: 1e6, queen: 1e3, larva: 1e4, swarmling: 1e4, meat: 1e9 }); a.g.cache.onRespec(); a.g.cache.onUpdate(); const p = a.g.upgrade('larvarush'), n = +p.maxCostMet().floor(); assert.ok(n > 2); if (many) a.cmd.buyMaxUpgrade({ upgrade: p, percent: 1 }); else for (let i = 0; i < n; i++) a.cmd.buyUpgrade({ upgrade: p, num: 1 }); const out = [n, +p.count(), +a.g.unit('energy').count(), +a.g.unit('larva').count()]; a.close(); return out; };
   const a = run(true), b = run(false); assert.equal(a[1], b[1]); near(a[2], b[2], 1e-3); near(a[3], b[3], 1e-3);
 });
+test('once every adaptation is taken, more meat asks for nothing', () => {
+  const { R, g, set, close } = world(); set({ meat: 1e6, drone: 10, queen: 10, hive: 10, prophet: 10, swarmling: 10 }); assert.equal(R.grow(), 1); assert.equal(R.due(), 1); let n = 0; R.st.drafts = 500; const storms = () => R.has('storm') + R.has('choir');
+  while (R.due()) { const o = R.draft(); assert.ok(o && o.length, 'there is always something to pick while it asks'); assert.ok(R.adapt(o[0])); assert.ok(++n < 60); } assert.equal(R.draft(), null); assert.equal(storms(), 0); assert.equal(R.left(), 6); assert.ok(R.st.drafts > 400, 'nothing is lost');
+  set({ nexus: 1 }); assert.equal(R.due(), 6, 'the ones that wait for a nexus come once there is one'); while (R.due()) { R.adapt(R.draft()[0]); n++; } assert.equal(n, 48); assert.equal(R.left(), 0); set({ meat: 1e200 }); assert.ok(R.grow() > 0); assert.equal(R.due(), 0); assert.equal(R.draft(), null);
+  delete R.st.traits.gods; assert.equal(R.due(), 1); R.st.offer = ['blood', 'gods']; assert.deepEqual([...R.draft()], ['gods'], 'an offer that holds something you already have is made again'); close();
+});

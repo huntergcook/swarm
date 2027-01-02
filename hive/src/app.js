@@ -238,7 +238,7 @@ class App {
     // totals
     const v = this.unit('meat').velocity(), [q, per] = this.rate(v, {}); say(this.meatB, this.num(this.seen('meat'))); say(this.meatR, v.isZero() ? 'meat' : `meat, +${q} a ${{ sec: 'second', min: 'minute', hr: 'hour', day: 'day' }[per] || per}`);
     for (const n in this.statE) { const e = this.statE[n], on = this.visible(this.unit(n)) && !(n === 'mutagen' && this.unit(n).count().isZero()); show(e, on); if (on) say(e.lastChild, this.some(this.seen(n).floor(), n)); }
-    show(this.evolveB, ready.length); say(this.evolveB, `Evolve ${ready.length}`); const waits = R.P.choices().length + R.ripe().length + (R.st.drafts > 0 || R.st.offer ? Math.max(1, R.st.drafts) : 0); show(this.adaptB, waits); say(this.adaptB, waits > 1 ? `Adapt ${waits}` : 'Adapt'); this.paintActive(); show(this.askDot, R.st.unread > 0); this.findE.forEach((e, i) => show(e, i < R.st.finds)); show(this.hiveDot, false);
+    show(this.evolveB, ready.length); say(this.evolveB, `Evolve ${ready.length}`); const waits = R.P.choices().length + R.ripe().length + R.due(); show(this.adaptB, waits); say(this.adaptB, waits > 1 ? `Adapt ${waits}` : 'Adapt'); this.paintActive(); show(this.askDot, R.st.unread > 0); this.findE.forEach((e, i) => show(e, i < R.st.finds)); show(this.hiveDot, false);
   }
   // zoomed in, the controls make way for a line about what you are looking at
   lens() {
@@ -486,7 +486,7 @@ class App {
       part('territory', 'swarmling', 'Soldiers and territory', `Soldiers make nothing themselves. They take territory, and territory buys expansions, which speed up your larvae. The line of white stones is your border.${this.owned('swarmling') || army.length ? pace('territory') : ''}`),
       part('egg', CHAIN[(this.stage ?? -1) + 1] || '@egg', 'The egg in the middle', 'Your next, bigger creature. It grows as you get closer to affording it, and the line under the swarm says what is missing. Tap it to see everything it needs.'),
       part('evolve', '@up', 'Evolve', 'Buys upgrades: drones that gather twice as much, larvae that hatch twins, more hatcheries. You see what each one does before you buy, and you can see it on the ground afterwards. Every upgrade raises a creature one level, and creatures change shape as they go: a little with every few levels and every tenfold in number, and a lot with each tier. Soldiers go up a tier each time you empower them. Very slowly, over months, they also stop being flat: first a shadow, then an edge of light, then rounded bodies on legs that stand, and in the end a polish. You can switch that off under Parts, as Light. Faster ones walk faster. Twins leave pairs of eggs round their chamber. A hatchery adds a brood cell by your larvae, and an expansion adds a mound on your border. Upgrades you are tired of can be silenced, so they only show in the Hive.'),
-      part('adapt', '@perk', 'Adapt', 'At a million meat, and again every time you have a thousand times more, you pick a perk for this world. The same button lights up when a creature is ready to take on a strain.'),
+      part('adapt', '@perk', 'Adapt', 'At a million meat, and again every time you have a thousand times more, you pick a perk for this world, until you have them all. The same button lights up when a creature is ready to take on a strain.'),
       part('active', '@ring', 'Active', 'Whatever is going on right now, and what you can set going: expeditions, orders, giants, rivals and spells, as you come across them. The number is how many are under way. None of it needs you there.'),
       part('finds', '@egg', 'White eggs with a black outline', 'Brought back by your scouts, one every four hours. Up to three wait for you. Each holds about an hour of meat, larvae, territory or energy, and a meat one gives the whole food chain an hour of growth too.'),
       part('energy', 'moth', 'Energy', `Comes from nexuses, which you buy as upgrades. Tap the energy button at the top to spend it on spells, such as a rush of larvae or skipping ahead in time. You can only hold so much, so it is worth using.${this.visible(this.unit('energy')) ? pace('energy') : ''}`),
@@ -495,13 +495,13 @@ class App {
   }
 
   // whatever is waiting to be chosen: adaptations first, then creatures that are ready to change
-  adapt() { if (this.R.st.drafts > 0 || this.R.st.offer) { if (this.draftSheet()) return; } const n = this.R.ripe()[0], c = this.R.P.choices()[0]; if (n) this.strainSheet(n); else if (c) this.next(c); else this.dialog.close(); }
+  adapt() { if (this.R.due() && this.draftSheet()) return; const n = this.R.ripe()[0], c = this.R.P.choices()[0]; if (n) this.strainSheet(n); else if (c) this.next(c); else this.dialog.close(); }
   // a nudge, and no more, unless you have seen this one before
   stir(k, n) { const b = this.R.stirs(k, n); return b && h('span', { class: 'plus', text: this.R.st.seen.bonds[b] ? `Wakes ${BONDS[b].n}: ${BONDS[b].t.toLowerCase()}` : 'Something stirs.' }); }
   strainSheet(n) {
     const offer = this.R.offerFor(n), many = this.plural(n), again = this.R.strains(n).length, wild = Object.keys(this.R.st.seen.strains).length;
     this.sheet(`Your ${many} are changing`, h('p', { text: again ? 'They have come so far that there is room for a second strain.' : wild ? 'Pick the strain they take on. It lasts until you leave this world.' : 'A creature that has been upgraded enough takes on a strain of its own. Pick one of three. It lasts until you leave this world.' }), offer.map(k => h('button', { class: 'option pick', onclick: () => {
-      this.do(() => this.R.become(n, k)); for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.dialog.close(); this.sample(); this.field.mutate([n]); if (this.R.ripe().length || this.R.st.drafts > 0) this.adapt(); else this.toast(`${cap1(many)}: ${(ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n).toLowerCase()} strain`, null, 5000);
+      this.do(() => this.R.become(n, k)); for (const r of this.rows.values()) r.e.remove(); this.rows.clear(); this.dialog.close(); this.sample(); this.field.mutate([n]); if (this.R.ripe().length || this.R.due()) this.adapt(); else this.toast(`${cap1(many)}: ${(ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n).toLowerCase()} strain`, null, 5000);
     } }, this.pic([this.skin(n), k].join('~'), 76), h('div', {}, h('b', { text: `${ARMY.includes(n) && STRAINS[k].army || STRAINS[k].n}s` }), h('span', { text: this.strainText(k, n) }), this.stir(k, n)))));
   }
   // what has been uncovered so far
@@ -519,7 +519,7 @@ class App {
   }
   draftSheet() {
     const offer = this.R.draft(); if (!offer) return false;
-    this.sheet('Choose an adaptation', h('p', { text: 'Your swarm has grown enough to change for good. Pick one. It lasts until you leave this world, and the next chance comes when you have a thousand times more meat.' }), offer.map(k => h('button', { class: 'option', onclick: () => { this.R.adapt(k); this.dialog.close(); this.sample(); this.toast(`${TRAITS[k].n} it is`); if (this.R.st.drafts > 0 || this.R.ripe().length) this.adapt(); } }, h('b', { text: TRAITS[k].n }), h('span', { text: TRAITS[k].t }), this.R.has(k) > 0 && h('span', { class: 'plus', text: `You have ${this.R.has(k)}. They add up.` }), this.stir(k)))); return true;
+    this.sheet('Choose an adaptation', h('p', { text: 'Your swarm has grown enough to change for good. Pick one. It lasts until you leave this world' + (this.R.left() > 1 ? ', and the next chance comes when you have a thousand times more meat.' : '. It is the last one there is.') }), offer.map(k => h('button', { class: 'option', onclick: () => { this.R.adapt(k); this.dialog.close(); this.sample(); this.toast(`${TRAITS[k].n} it is`, null, 5000, this.R.left() ? '' : 'Your swarm now has every adaptation there is. The next ones come in another world.'); if (this.R.due() || this.R.ripe().length) this.adapt(); } }, h('b', { text: TRAITS[k].n }), h('span', { text: TRAITS[k].t }), this.R.has(k) > 0 && h('span', { class: 'plus', text: `You have ${this.R.has(k)}. They add up.` }), this.stir(k)))); return true;
   }
   // before leaving: one adaptation comes along for good
   worldSheet() { const l = this.R.keepable(), ok = this.unit('energy').count().greaterThanOrEqualTo(this.g.ascendCost()); if (!ok || !l.length) { this.worldsSheet(null); return; }
