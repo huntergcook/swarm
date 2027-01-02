@@ -9,7 +9,7 @@ export class Camera {
     surface.addEventListener('wheel', e => { e.preventDefault(); const [sx, sy] = at(e); this.to(this.zTo * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * (e.ctrlKey ? 0.012 : 0.0022)), sx, sy); }, { passive: false });
     surface.addEventListener('pointerdown', e => {
       surface.setPointerCapture(e.pointerId); const p = at(e); this.fingers.set(e.pointerId, p); far = 0; this.push = [0, 0]; was_ = e.timeStamp; if (this.fingers.size > 1) { this.on.stop(); return; }
-      if (e.timeStamp - tapAt < 320 && Math.hypot(p[0] - tapX, p[1] - tapY) < 28) { tapAt = 0; this.on.stop(); this.closer() ? this.rest() : this.to(this.z0 * 4, ...p); return; } tapAt = e.timeStamp; [tapX, tapY] = p; this.on.press(p, e.pointerType);
+      if (e.timeStamp - tapAt < 320 && Math.hypot(p[0] - tapX, p[1] - tapY) < 28) { tapAt = 0; this.on.stop(); if (this.on.double && this.on.double(p)) return; this.closer() ? this.rest() : this.to(this.z0 * 4, ...p); return; } tapAt = e.timeStamp; [tapX, tapY] = p; this.on.press(p, e.pointerType);
     });
     surface.addEventListener('pointermove', e => {
       const was = this.fingers.get(e.pointerId); if (!was) return; const p = at(e), others = [...this.fingers].filter(([id]) => id !== e.pointerId); this.fingers.set(e.pointerId, p); far += Math.hypot(p[0] - was[0], p[1] - was[1]);
