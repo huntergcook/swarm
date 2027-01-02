@@ -1,11 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { JSDOM } from 'jsdom';
 const here = path.dirname(fileURLToPath(import.meta.url)), rd = f => fs.readFileSync(path.join(here, f), 'utf8');
-const engine = rd('../dist/engine.js'), rules = rd('../src/life.js') + rd('../src/parts.js') + rd('../src/past.js') + rd('../src/rules.js');
+const engine = rd('../dist/engine.js'), rules = rd('../src/life.js') + rd('../src/parts.js') + rd('../src/past.js') + rd('../src/rules.js') + rd('../src/energy.js');
 function world(saved, ahead = 0) {
   const dom = new JSDOM('<!DOCTYPE html><body></body>', { runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true }); const w = dom.window; if (saved) w.localStorage.setItem('swarm-to-scale', saved);
   if (ahead) w.eval(`{ const D = Date; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + ${ahead}); } static now() { return D.now() + ${ahead}; } }; }`);
   w.performance.now = () => 0; // a slow machine skips some of the time away, a test does not
-  w.eval(engine); w.eval(`(()=>{${rules}\nObject.assign(window,{Rules,log10,TRAITS,GOOD,BAD,STRAINS,BONDS,HABITS,PARTS,RELICS,GUESTS,CHAMBERS,ORDERS,DARES,ROYAL,STRAYS,RARE,SEASONS});})()`); const E = w.startEngine(inj => (w.R = new w.Rules(inj, w.Decimal))); // the same order as in start.js
+  w.eval(engine); w.eval(`(()=>{${rules}\nObject.assign(window,{Rules,log10,TRAITS,GOOD,BAD,STRAINS,BONDS,HABITS,PARTS,RELICS,GUESTS,CHAMBERS,ORDERS,DARES,ROYAL,STRAYS,RARE,SEASONS,SPELLS,SONGS,TIRE,SKIP_MOST,together});})()`); const E = w.startEngine(inj => (w.R = new w.Rules(inj, w.Decimal))); // the same order as in start.js
   return { w, g: E.game, s: E.session, R: w.R, D: w.Decimal, cmd: E.inj.get('commands'), E, set: (o) => { for (const k in o) E.game.unit(k)._setCount(o[k]); }, close: () => { E.session.save = () => { }; w.close(); } };
 }
 const near = (a, b, t = 1e-9) => assert.ok(Math.abs(a - b) <= Math.abs(b) * t + 1e-12, `${a} is not ${b}`);
@@ -92,4 +92,30 @@ test('once every adaptation is taken, more meat asks for nothing', () => {
   while (R.due()) { const o = R.draft(); assert.ok(o && o.length, 'there is always something to pick while it asks'); assert.ok(R.adapt(o[0])); assert.ok(++n < 60); } assert.equal(R.draft(), null); assert.equal(storms(), 0); assert.equal(R.left(), 6); assert.ok(R.st.drafts > 400, 'nothing is lost');
   set({ nexus: 1 }); assert.equal(R.due(), 6, 'the ones that wait for a nexus come once there is one'); while (R.due()) { R.adapt(R.draft()[0]); n++; } assert.equal(n, 48); assert.equal(R.left(), 0); set({ meat: 1e200 }); assert.ok(R.grow() > 0); assert.equal(R.due(), 0); assert.equal(R.draft(), null);
   delete R.st.traits.gods; assert.equal(R.due(), 1); R.st.offer = ['blood', 'gods']; assert.deepEqual([...R.draft()], ['gods'], 'an offer that holds something you already have is made again'); close();
+});
+
+// ---- energy
+const nexuses = a => { a.set({ nexus: 5, energy: 50000, drone: 1e9, queen: 1e6, larva: 1e6, swarmling: 1e6, meat: '1e26' }); for (let i = 1; i < 6; i++) a.g.upgrade('nexus' + i)._setCount(1); a.g.cache.onRespec(); a.g.cache.onUpdate(); }, wait = (a, h) => { a.g.now = new Date(a.g.now.getTime() + h * 3600e3); a.g.reify(); a.R.cool(); };
+test('every cast of a spell makes the next one dearer, and it wears off', () => {
+  const a = world(), { g, R } = a, p = g.upgrade('swarmwarp'), one = 3000, price = () => +p.totalCost()[0].val; nexuses(a); near(price(), one); p.buy(1); near(price(), one * 1.5); p.buy(1); near(price(), one * 2.25, 1e-6); near(+g.upgrade('larvarush').totalCost()[0].val, 1600, 1e-9);
+  wait(a, 2); near(price(), one * Math.pow(1.5, 1.5), 1e-6); wait(a, 20); near(price(), one); assert.equal(R.tired('swarmwarp'), 0); g.unit('energy')._setCount(50000); const n = +p.maxCostMet(); assert.equal(n, 5, 'all at once is a poor bargain'); p.buy(n); assert.ok(+g.unit('energy').count() >= 0); near(R.tired('swarmwarp'), 5);
+  // what was paid on top counts towards leaving, as all energy spent does
+  const fixed = 625 + 2500 + 8000 + 20000, casts = one * (1 + 1.5) + one * (Math.pow(1.5, 5) - 1) / 0.5; near(+g.ascendEnergySpent(), fixed + casts, 1e-6);
+  g.save(); const b = world(a.w.localStorage.getItem('swarm-to-scale')); near(b.R.tired('swarmwarp'), 5, 0.01); b.close(); const c = world(a.w.localStorage.getItem('swarm-to-scale'), 31 * 3600e3); near(c.R.tired('swarmwarp'), 2.75, 0.01); c.close(); a.close();
+});
+test('however much a swarm has going for it, there is only so much energy, and only so much time to skip', () => {
+  const a = world(), { g, R, D, w } = a; nexuses(a); for (const n of ['moth', 'bat', 'nightbug', 'mutantnexus', 'mutantbat', 'mutantswarmwarp']) g.unit(n)._setCount('1e30'); for (const k in w.TRAITS) R.st.traits[k] = w.TRAITS[k].max; for (const k in w.HABITS) R.st.habits[k] = 1; R.st.world = { good: 'night' };
+  for (const n of ['drone', 'queen', 'nest', 'greaterqueen', 'hive', 'hivequeen', 'empress', 'prophet', 'goddess', 'pantheon', 'overmind', 'swarmling', 'stinger', 'spider', 'goon']) { g.unit(n)._setCount(1e9); R.st.strains[n] = ['lantern', 'lantern']; } R.p.open = Object.fromEntries(Object.keys(w.PARTS).map(k => [k, 1])); R.p.relics = Object.keys(w.RELICS); R.p.guest = { k: 'moths', at: R.P.now() }; R.p.queen = { name: 'Q', born: 0, worlds: 9, scars: 0, traits: w.ROYAL.map((q, i) => i).concat(Array(30).fill(4)) };
+  let most = 0; for (let h = 0; h < 24; h++) { wait(a, 1); g.cache.onUpdate(); most = Math.max(most, +g.unit('energy').velocity()); } assert.ok(most > 6 && most <= 0.1 * 5 * 1.5 * 4 * 2 * 2 + 1e-6, `${most} a second`);
+  const p = g.upgrade('swarmwarp'), out = +p.effect[0].output(); assert.equal(out, w.SKIP_MOST, 'four hours at most'); R.sing('hush'); let casts = 0, skipped = 0; g.now = new Date(g.now.getTime() + 864e6); g.cache.onUpdate();
+  for (let h = 0; h < 24 * 10; h++) { g.now = new Date(g.now.getTime() + 3600e3); g.reify(); g.unit('energy')._setCount(1e9); g.cache.onUpdate(); R.cool(); for (let k = +p.maxCostMet(); k > 0; k = +p.maxCostMet()) { p.buy(k); casts += k; } } skipped = casts * out / 3600;
+  assert.ok(casts < 10 * 12 + 45, `${casts} casts in ten days, with a billion energy every hour`); assert.ok(skipped < 24 * 10 * 2.8, `${skipped} hours`); a.close();
+});
+test('bonuses to energy add up, and count for less past two and a half times', () => {
+  const { w, g, R, set, close } = world(); set({ nexus: 5 }); g.cache.onUpdate(); const v = () => { g.cache.onUpdate(); return +g.unit('energy').velocity(); }, base = v(); near(base, 0.75); R.st.traits.storm = 1; near(v(), base * 1.5); R.st.traits.storm = 3; near(v(), base * 2.5); R.st.world = { good: 'night' }; near(v(), base * w.together(2.5)); assert.ok(v() > base * 2.5 && v() < base * 4); R.st.world = { bad: 'dim' }; near(v(), base * 2.5 * 0.6);
+  const q = R.named('energy'); near(q.list.reduce((a, [, by]) => a * +by, 1), +g.unit('nexus').stats().prod, 1e-6); close();
+});
+test('a song takes a share of the energy for as long as it goes on', () => {
+  const a = world(), { g, R } = a; a.set({ nexus: 1, drone: 100, queen: 10 }); R.sing('work'); assert.equal(R.song(), 'none', 'one voice is not a song'); nexuses(a); const e = +g.unit('energy').velocity(), d = +g.unit('drone').eachProduction().meat; R.sing('work'); near(+g.unit('energy').velocity(), e * 0.6); near(+g.unit('drone').eachProduction().meat, d * 1.6); R.sing('none'); near(+g.unit('energy').velocity(), e);
+  const p = g.upgrade('meatrush'); p.buy(1); p.buy(1); wait(a, 2); near(R.tired('meatrush'), 1.5, 1e-6); R.sing('hush'); near(R.tired('meatrush'), 1.5, 1e-6); wait(a, 2); near(R.tired('meatrush'), 0.5, 1e-6); R.sing('lull'); wait(a, 1); near(R.tired('meatrush'), 0.25, 1e-6); a.close();
 });

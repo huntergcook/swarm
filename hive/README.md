@@ -23,7 +23,8 @@ The whole nest is laid out before the first room is dug (`layout` in `src/colony
 | **Hatchery, expansion, energy** | Three buttons under your larvae and territory, each with how far along it is. |
 | **The egg in the middle** | Your next, bigger creature, and how long until it is ready. |
 | **Meat, larvae, territory** | Point at one, or hold it, for the short of it: who brings it in and the last hour. Press it for all of it: each kind's share, how much you had and how fast it came over ten minutes to always, and what speeds it up. |
-| **Cast, Max** | Cast a spell once, or as often as your energy allows. |
+| **Cast, Max** | Cast a spell once, or as often as your energy allows. Every cast makes the next one of that spell cost half as much again, which wears off in 4 to 12 hours, so a little at each visit goes furthest. |
+| **Song** | With two nexuses: something that goes on until you change it, for 40% of your energy. |
 | **Hold or hover** | On any insect or egg: its level, what it makes, and what all of them make together. Every upgrade is a level. |
 | **A creature's name, or ?** | What it does, what it costs and how it fits in, or how the whole game works. |
 | **Hive** | The full list: exact amounts, single upgrades, spells, mutations, automatic hatching and ascending. |
@@ -89,6 +90,7 @@ cd hive
 npm install
 npm run dev     # http://localhost:8124, rebuilds when src/ changes
 npm test        # engine and rules, no browser needed
+node test/play.mjs days=14 visits=6 spells=smart   # plays two weeks in a minute, to see how fast it goes and whether anything runs away
 npm run build   # dist/index.html, one file
 npm run site    # site/, the same game with a home screen icon and offline play
 ```
@@ -104,6 +106,7 @@ npm run site    # site/, the same game with a home screen icon and offline play
 | `src/scenery.js` | Visitors, weather and everything else that comes and goes |
 | `src/terrain.js` | The ground: paper-cut layers, sunken chambers, stones, fossils. Two cached sheets, and only the squares where something was dug or pushed are painted again |
 | `src/past.js`, `src/sources.js` | What there was and how fast it came, and the pages and bubbles that show it |
+| `src/energy.js` | What energy comes to, what spells cost and how they wear off, and songs. The limits that keep any of it from running away are all here |
 | `src/sheets.js` | The pages for those parts, energy and saving across devices |
 | `src/bugs.js` | Every creature, how it changes shape tier by tier, and the marks of each strain |
 | `src/colony.js` | The nest: where every room, tunnel and pocket goes, and how far each has been dug |

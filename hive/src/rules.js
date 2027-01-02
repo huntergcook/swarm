@@ -13,7 +13,7 @@ const log10 = (d) => {
 };
 
 // The new game runs a little faster than the original: [who, stat, multiplier]
-const PACE = [['energy', 'prod', 4], ['larva', 'prod', 1.5]];
+const PACE = [['energy', 'prod', 1.5], ['larva', 'prod', 1.5], ['mutagen', 'ascendCost', 0.32]];
 
 // Adaptations. fx entries are [who, stat, multiplier]; "who" is a unit or a group (see reaches).
 const TRAITS = {
@@ -28,7 +28,7 @@ const TRAITS = {
   comb: { n: 'Endless comb', t: 'Hives and hive queens make four times as much.', max: 2, fx: [['hive', 'prod', 4], ['hivequeen', 'prod', 4]], need: 'hive' },
   dream: { n: 'Shared dream', t: 'Neuroprophets and everything above them make five times as much.', max: 3, fx: CHAIN.slice(7).map(n => [n, 'prod', 5]), need: 'prophet' },
   gods: { n: 'Small gods', t: 'Swarmlings and stingers take 40 times more territory.', max: 1, fx: [['swarmling', 'prod', 40], ['stinger', 'prod', 40]], need: 'swarmling' },
-  storm: { n: 'Storm glands', t: 'Nexuses make twice the energy, and hold half as much again.', max: 3, fx: [['energy', 'prod', 2], ['energycap', 'capMult', 1.5]], need: 'nexus' },
+  storm: { n: 'Storm glands', t: 'Nexuses make 50% more energy, and hold half as much again.', max: 3, fx: [['energy', 'prod', 1.5], ['energycap', 'capMult', 1.5]], need: 'nexus' },
   choir: { n: 'Choir of bats', t: 'Spells are 50% stronger.', max: 3, fx: [['energycap', 'power', 1.5]], need: 'nexus' },
   monarch: { n: 'Monarch', t: 'The biggest creature in your food chain makes six times as much.', max: 1, fx: [['top', 'prod', 6]] },
   contagion: { n: 'Contagion', t: 'Every kind of creature you own adds 6% to the food chain.', max: 2 },
@@ -40,7 +40,7 @@ const TRAITS = {
 const GOOD = {
   rain: { t: 'The food chain makes 4 times as much', fx: [['chain', 'prod', 4]] },
   soil: { t: 'Larvae come 2.5 times as fast', fx: [['larva', 'prod', 2.5]] },
-  night: { t: 'Three times the energy', fx: [['energy', 'prod', 3]] },
+  night: { t: 'Twice the energy', fx: [['energy', 'prod', 2]] },
   open: { t: 'Five times the territory', fx: [['army', 'prod', 5]] },
   warm: { t: 'Everything in the food chain hatches in pairs', fx: [['chain', 'twin', 2]] },
   thin: { t: 'Everything costs 40% less meat', fx: [['chain', 'cost.meat', 0.6], ['army', 'cost.meat', 0.6]] },
@@ -67,11 +67,12 @@ class Rules {
       const cache = this.game.cache.stats; if (cache[this.name]) return cache[this.name];
       const s = original.call(this); R.apply(this.name, s); return s;
     };
+    this.wire(inj);
   }
 
   get st() {
     const s = this.s.state, h = s.hive || (s.hive = {}), fresh = { traits: {}, earned: 0, drafts: 0, offer: null, world: null, worlds: null, instinct: {}, auto: false, finds: 0, scouted: 0,
-      strains: {}, choice: {}, awake: {}, memory: {}, habits: {}, seen: { strains: {}, bonds: {} }, unread: 0, rest: 0, opened: 0, days: 0, day: '', trips: 0 };
+      strains: {}, choice: {}, awake: {}, memory: {}, habits: {}, seen: { strains: {}, bonds: {} }, unread: 0, rest: 0, opened: 0, days: 0, day: '', trips: 0, tired: {}, paid: 0, song: 'none' };
     for (const k in fresh) if (!(k in h)) h[k] = fresh[k];
     return h;
   }
@@ -97,8 +98,8 @@ class Rules {
     if (st.world) { add((GOOD[st.world.good] || {}).fx, 'This world'); add((BAD[st.world.bad] || {}).fx, 'This world'); }
     for (const n in st.strains) for (const k of st.strains[n]) for (const [who, stat, by] of (STRAINS[k] || {}).fx || []) out.push([who === 'self' ? n : who, stat, by, `${(STRAINS[k] || {}).n} strain`]);
     for (const k of this.bonds()) add(BONDS[k].fx, BONDS[k].n); for (const k in st.habits) add((HABITS[k] || {}).fx, (HABITS[k] || {}).n);
-    out.push(...this.P.fx(tell)); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion), TRAITS.contagion.n]);
-    return out;
+    out.push(...this.P.fx(tell)); add(this.songFx(), SONGS[this.song()].full); if (st.traits.contagion) out.push(['chain', 'prod', Math.pow(1 + 0.06 * CHAIN.concat(ARMY).filter(n => this.owned(n)).length, st.traits.contagion), TRAITS.contagion.n]);
+    return this.tame(out);
   }
   // ---- where things come from
   // Who brings in meat, larvae, territory or energy, and how much each of them will have brought in this many seconds from now if nothing is
@@ -124,7 +125,7 @@ class Rules {
   hold() { if (this._hold) return; this._hold = true; Promise.resolve().then(() => { this._hold = false; this.s.save(); }); }
 
   // the clock was set back. What there is stays, and time goes on from here.
-  rewind() { const g = this.g, now = new Date(), d = this.s.state.date; if (!(now < g.now)) return; g.reify(); g.now = now; d.reified = now; this.here = now.getTime(); if (this.p.at > now) this.p.at = now.getTime(); if (this.st.scouted > now) this.st.scouted = now.getTime(); g.cache.onUpdate(); this.s.save(); }
+  rewind() { const g = this.g, now = new Date(), d = this.s.state.date; if (!(now < g.now)) return; g.reify(); g.now = now; d.reified = now; this.here = now.getTime(); if (this.p.at > now) this.p.at = now.getTime(); if (this.st.scouted > now) this.st.scouted = now.getTime(); for (const k in this.st.tired) this.st.tired[k].at = Math.min(this.st.tired[k].at, now.getTime()); g.cache.onUpdate(); this.s.save(); }
 
   // ---- catching up with the clock
   // Nobody was here: the page was closed, or hidden, or the computer asleep. What was made in the meantime is worked out stretch by stretch,
@@ -191,6 +192,7 @@ class Rules {
   // ---- noticing: at most one thing at a time, and never two in a hurry
   notice() {
     const st = this.st, now = this.g.now.getTime(), day = this.g.now.toDateString(); if (st.day !== day) { st.day = day; st.days++; }
+    if (!st.ruled) { st.ruled = 1; if (this.owned('nexus')) this.p.say.unshift({ h: 'Something changed', n: 'Energy has new rules', t: 'You make less of it, and each cast makes the next one of that spell cost more until your swarm has rested. With two nexuses it can also keep up a song.' }); }
     if (now - (this.told || 0) < 40000) return null; const up = this.bonds(), k = up.find(b => !st.awake[b]); for (const b in st.awake) if (!up.includes(b)) delete st.awake[b];
     if (k) { const first = !st.seen.bonds[k]; this.told = now; this.change(() => { st.awake[k] = st.seen.bonds[k] = 1; if (first) st.unread++; }); return { kind: 'bond', first, ...BONDS[k] }; }
     const said = this.p.say.shift(); if (said) { this.told = now; return { kind: 'part', first: true, ...said }; }
@@ -252,7 +254,7 @@ class Rules {
     this.change(() => {
       if (!extra.isZero()) g.unit('mutagen')._addCount(extra);
       const st = this.st; if (keep && this.keepable().includes(keep)) st.memory[keep] = (st.memory[keep] || 0) + 1;
-      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, founded: Date.now(), offer: null, drafts: 1, earned: 0 });
+      Object.assign(st, { world: w, worlds: null, dared: null, traits: { ...st.memory }, strains: {}, choice: {}, awake: {}, trips: st.trips + 1, founded: Date.now(), offer: null, drafts: 1, earned: 0, tired: {}, paid: 0 });
     });
     return w;
   }
@@ -319,7 +321,7 @@ class Rules {
     return done;
   }
   tick(dt) {
-    this.clock += dt; if (this.clock < 8) return null; this.clock = 0;
+    if ((this.warm = (this.warm || 0) + dt) > 3) { this.warm = 0; this.cool(); } this.clock += dt; if (this.clock < 8) return null; this.clock = 0;
     return this.st.auto || Object.keys(this.st.instinct).length ? this.act() : null;
   }
 }

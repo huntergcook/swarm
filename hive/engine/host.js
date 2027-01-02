@@ -19,7 +19,7 @@ window.startEngine = function startEngine(before) {
   const inj = window.HIVE_INJECTOR = angular.bootstrap(root, ['swarmApp']); window.HIVE_FORK = true;
   const game = inj.get('game'), session = inj.get('session');
   // No two clocks agree. A save from a device that runs a little ahead is not from the future, it is from now.
-  const loads = session._loads; session._loads = function (text) { const s = loads.call(session, text), now = Date.now(), life = s.hive && s.hive.life; for (const k in s.date) if (s.date[k] > now) s.date[k] = new Date(now); if (life && life.at > now) life.at = now; if (s.hive && s.hive.scouted > now) s.hive.scouted = now; return s; }; inj.get('statistics'); inj.get('achievementslistener');
+  const loads = session._loads; session._loads = function (text) { const s = loads.call(session, text), now = Date.now(), life = s.hive && s.hive.life; for (const k in s.date) if (s.date[k] > now) s.date[k] = new Date(now); if (life && life.at > now) life.at = now; if (s.hive && s.hive.scouted > now) s.hive.scouted = now; for (const k in (s.hive && s.hive.tired) || {}) if (s.hive.tired[k].at > now) s.hive.tired[k].at = now; return s; }; inj.get('statistics'); inj.get('achievementslistener');
   const out = { inj, game, session, fresh: false, broken: null, away: null, rules: before ? before(inj) : null }; let saved = null; try { saved = session.getStoredSaveData(); } catch (e) { out.broken = e; }
   if (saved) { try { game.importSave(saved, true); } catch (e) { out.broken = e; out.backup = saved; game.reset(true); } } else { out.fresh = true; game.reset(true); }
   inj.get('backfill').run(game);

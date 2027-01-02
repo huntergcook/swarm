@@ -64,13 +64,14 @@ Object.assign(App.prototype, {
   nextNexus() { for (let i = 1; i <= 5; i++) { const p = this.g.upgrade('nexus' + i); if (p.count().lessThan(1)) return p; } return null; },
   spells() { return this.upgradesOf('energy').filter(p => p.type.class === 'ability'); },
   powerSheet() {
-    const bar = h('div', { class: 'gauge' }, h('i')), now = h('p'), nx = h('div'), nxT = h('p'), sp = h('div'), spT = h('h3', { text: 'Spells' }), more = h('div');
-    this.sheet('Nexus and energy', now, bar, h('h3', { text: 'Nexus' }), nxT, nx, spT, sp, more);
+    const bar = h('div', { class: 'gauge' }, h('i')), now = h('p'), nx = h('div'), nxT = h('p'), sp = h('div'), spT = h('h3', { text: 'Spells' }), spN = h('p', { text: 'Each cast tires your swarm: the next one of the same spell costs half as much again, until it has rested.' }), more = h('div'), soT = h('h3', { text: 'Song' }), soN = h('p'), so = h('div', { class: 'seg' }, Object.keys(SONGS).map(k => h('button', { text: SONGS[k].n, 'data-k': k, onclick: () => { this.R.touch(); this.R.sing(k); this.wait = {}; this.sample(); live(); } })));
+    this.sheet('Nexus and energy', now, bar, h('h3', { text: 'Nexus' }), nxT, nx, soT, soN, so, spT, spN, sp, more);
     const live = this.live = () => {
       const e = this.unit('energy'), n = +this.unit('nexus').count() || 0, cap = e.capValue(), v = e.velocity(), next = this.nextNexus(); show(bar, n); if (n && cap) bar.firstChild.style.width = `${Math.min(100, 100 * (+e.count().dividedBy(cap) || 0))}%`;
       const [q, per] = this.rate(v, {}), full = cap && v.greaterThan(0) && e.count().lessThan(cap) ? this.soon(+cap.minus(e.count()).dividedBy(v)) : ''; say(now, n ? `${this.num(e.count())} of ${this.num(cap)} energy, ${this.clean(q)} more ${this.a(per)}.${full ? ` Full in ${full}.` : cap && !e.count().lessThan(cap) ? ' That is all you can hold, so spend some.' : ''}` : 'Energy pays for spells: a rush of larvae, a copy of your army, a skip ahead in time. A nexus makes it.');
       say(nxT, n >= 5 ? 'You have all five.' : `You have ${n ? `${n} of 5` : 'none yet'}. Each one makes energy, holds more of it and brings new spells.${next && !next.isVisible() ? ' The next one shows itself once you have enough meat.' : ''}`); this.place(nx, next && next.isVisible() ? [this.upgradeRow(next, 'power:')] : []);
-      const l = n ? this.spells() : []; show(spT, l.length); this.place(sp, l.map(p => this.upgradeRow(p, 'power:'))); this.place(more, n ? this.crystalRow('power:') : []);
+      const sings = this.R.canSing(), song = this.R.song(); for (const q of [soT, soN, so]) show(q, sings); if (sings) { say(soN, song === 'none' ? `It goes on until you change it, and takes ${Math.round(SONG_TAKES * 100)}% of your energy. Each nexus is another voice.` : `${SONGS[song].t(this.R.voices())} It takes ${Math.round(SONG_TAKES * 100)}% of your energy.`); for (const b of so.children) b.setAttribute('aria-pressed', String(b.dataset.k === song)); }
+      const l = n ? this.spells() : []; show(spT, l.length); show(spN, l.length); this.place(sp, l.map(p => this.upgradeRow(p, 'power:'))); this.place(more, n ? this.crystalRow('power:') : []);
     }; live();
   },
 
@@ -102,6 +103,7 @@ Object.assign(App.prototype, {
     if (P.has('rival') && s.rival) { const r = s.rival; add('rival', `swarmling~${r.strain}`, `Rival: ${r.name}`, `You hold ${Math.floor(r.line)}%, ${this.soon((100 - r.line) / P.push() * 3600)} to go`, r.line / 100, [], true); }
     if (P.has('blight') && s.blight) add('blight', this.skin(s.blight.n), 'Blight', `${cap1(this.plural(s.blight.n))} make 30% less`, s.blight.heal, [], true);
     if (this.owned('nexus')) { const e = this.num(this.unit('energy').count()), l = this.spells().filter(p => p.isCostMet()).length; add('spells', 'moth', 'Spells', l ? `${e} energy, enough for ${l}` : `${e} energy, not enough yet`, null, [[l ? 'Cast' : 'See', () => this.powerSheet()]]); }
+    if (this.R.canSing()) { const k = this.R.song(); add('song', 'bat', 'Song', wide('song') ? SONGS[k].t(this.R.voices()) : SONGS[k].full, null, wide('song') ? Object.keys(SONGS).map(q => [SONGS[q].n, () => this.R.sing(q), k === q]) : open('song', 'Change')); }
     if (P.has('orders')) { const o = ORDERS[s.order] || ORDERS.none; add('orders', this.skin('queen'), 'Orders', wide('orders') ? o.t : o.n, null, wide('orders') ? Object.keys(ORDERS).map(k => [ORDERS[k].n, () => P.setOrder(k), (s.order || 'none') === k]) : open('orders', 'Change')); }
     return out;
   },

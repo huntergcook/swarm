@@ -10,13 +10,13 @@ const STRAINS = {
   scout: { n: 'Scout', t: 'Whatever your scouts find is worth 40% more.', find: 0.4 },
   guard: { n: 'Guard', only: 'chain', need: 'swarmling', t: 'They stand with your soldiers, who take 50% more territory.', fx: [['army', 'prod', 1.5]] },
   butcher: { n: 'Butcher', only: 'army', t: 'They bring meat home, so the whole food chain makes 30% more.', fx: [['chain', 'prod', 1.3]] },
-  lantern: { n: 'Lantern', need: 'nexus', t: 'They glow, and bring 30% more energy.', fx: [['energy', 'prod', 1.3]] },
+  lantern: { n: 'Lantern', need: 'nexus', t: 'They glow, and bring 15% more energy.', fx: [['energy', 'prod', 1.15]] },
 };
 
 // Bonds: things that wake up when the right adaptations or strains live side by side.
 // two: adaptations, and how many of each; line: four kinds of one strain; all: that many different strains.
 const BONDS = {
-  blooded: { n: 'Warm-blooded', two: { blood: 2, storm: 1 }, t: 'Energy comes 50% faster.', fx: [['energy', 'prod', 1.5]], hint: 'Thick blood runs hotter near a storm.' },
+  blooded: { n: 'Warm-blooded', two: { blood: 2, storm: 1 }, t: 'Energy comes 30% faster.', fx: [['energy', 'prod', 1.3]], hint: 'Thick blood runs hotter near a storm.' },
   rations: { n: 'Marching rations', two: { thrift: 1, drums: 1 }, t: 'Soldiers cost half as much meat.', fx: [['army', 'cost.meat', 0.5]], hint: 'An army that eats little and marches to a drum goes a long way.' },
   cradle: { n: 'Second cradle', two: { yolk: 1, brood: 2 }, t: 'Larvae come 30% faster.', fx: [['larva', 'prod', 1.3]], hint: 'Restless broods do well with something extra in the egg.' },
   procession: { n: 'Procession', two: { cathedral: 2, favour: 1 }, t: 'Drones gather twice as much meat.', fx: [['drone', 'prod', 2]], hint: 'Drones with a cathedral still want a queen who likes them.' },
